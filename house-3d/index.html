@@ -619,7 +619,12 @@ function setPalette(name) {
 }
 
 {
-  const F = (u, y, w, h, d, m) => addBox(facadeGroup, FAC.x0 + u * FAC_SX, y, FAC.z0, w * FAC_SX, h, d, m);
+  // Every element's front face sits at least 36 cm in front of the wall line,
+  // so doors, glazing and fixtures project out of the wall instead of hiding inside it.
+  const F = (u, y, w, h, d, m) => {
+    const front = Math.max(d, 36);
+    return addBox(facadeGroup, FAC.x0 + u * FAC_SX, y, FAC.z0 + front - d, w * FAC_SX, h, d, m);
+  };
   const wallM = FAC_MATS.wall, slatM = FAC_MATS.slat;
 
   // Masses
@@ -782,7 +787,7 @@ let goalPos = null, goalTgt = null;
 const VIEWS = {
   iso: new THREE.Vector3(16, 20, 22),
   top: new THREE.Vector3(0.01, 36, 0.02),
-  front: new THREE.Vector3(0, 9, 30),
+  front: new THREE.Vector3(0, 4, 34),
 };
 function flyTo(pos, tgt) { goalPos = pos.clone(); goalTgt = tgt.clone(); }
 function setView(name) {
