@@ -623,6 +623,9 @@ const DOORS = [
   { level: 0, axis: 'v', line: 859, a: 580, b: 620 },   // family living → courtyard
   { level: 0, axis: 'v', line: 1178, a: 560, b: 600 },  // family living → patio
   { level: 0, axis: 'v', line: 518, a: 660, b: 700 },   // formal living → sitout
+  { level: 0, axis: 'v', line: 203, a: 600, b: 640 },   // porch → formal living (main entrance)
+  { level: 0, axis: 'h', line: 385, a: 530, b: 580 },   // dining → stair hall
+  { level: 0, axis: 'h', line: 452, a: 530, b: 580 },   // stair hall → foyer
   // First floor
   { level: 1, axis: 'h', line: 470, a: 240, b: 300 },   // master ↔ walk-in wardrobe
   { level: 1, axis: 'h', line: 642, a: 230, b: 290 },   // walk-in ↔ attached toilet
@@ -632,6 +635,7 @@ const DOORS = [
   { level: 1, axis: 'v', line: 868, a: 385, b: 415 },   // landing ↔ passage (130)
   { level: 1, axis: 'h', line: 562, a: 1000, b: 1050 }, // guest bedroom ↔ toilet (270)
   { level: 1, axis: 'v', line: 977, a: 260, b: 300 },   // passage (130) → open terrace
+  { level: 1, axis: 'h', line: 796, a: 230, b: 290 },   // attached toilet → open terrace balcony
 ];
 const doorMat = matC('#b98b5e', { rough: 0.6 });
 const doorUsed = new Set();
@@ -639,6 +643,8 @@ const doorUsed = new Set();
 // Wall for one indoor room, split around its door openings.
 function buildWalls(g, r, top, mat, level, outerMat, ext) {
   const open = { n: [], s: [], w: [], e: [] };
+  const glassMat = matC('#9fd3e6', { rough: 0.1, opacity: 0.35 });
+  const frameMat = matC('#f4f4f2', { rough: 0.5 });
   DOORS.forEach((d, i) => {
     if (d.level !== level) return;
     const along = d.axis === 'h' ? [(d.a - CX) * PX, (d.b - CX) * PX] : [(d.a - CY) * PX, (d.b - CY) * PX];
@@ -646,7 +652,7 @@ function buildWalls(g, r, top, mat, level, outerMat, ext) {
     const mid = (along[0] + along[1]) / 2;
     const [lo, hi] = d.axis === 'h' ? [r.x0, r.x1] : [r.z0, r.z1];
     if (mid < lo + DOOR_W / 2 || mid > hi - DOOR_W / 2) return;
-    const op = { c0: mid - DOOR_W / 2, c1: mid + DOOR_W / 2, i };
+    const op = { c0: mid - DOOR_W / 2, c1: mid + DOOR_W / 2, i, sill: 0, head: DOOR_H };
     if (d.axis === 'h') {
       if (Math.abs(line - r.z0) <= DOOR_TOL) open.n.push(op);
       if (Math.abs(line - r.z1) <= DOOR_TOL) open.s.push(op);
@@ -666,6 +672,21 @@ function buildWalls(g, r, top, mat, level, outerMat, ext) {
     return out;
   };
 
+  // Windows: one per solid run on exterior walls, centred, sill 90 cm, head 230 cm
+  const addWindows = (ops, a0, a1, key) => {
+    if (!ext[key]) return;
+    for (const [s, e] of runs(a0, a1, ops)) {
+      const len = e - s;
+      if (len < 120) continue;
+      const w = Math.min(160, len - 60), mid = (s + e) / 2;
+      ops.push({ c0: mid - w / 2, c1: mid + w / 2, win: true, i: -1, sill: 90, head: 230 });
+    }
+  };
+  addWindows(open.n, r.x0, r.x1, 'n');
+  addWindows(open.s, r.x0, r.x1, 's');
+  addWindows(open.w, r.z0, r.z1, 'w');
+  addWindows(open.e, r.z0, r.z1, 'e');
+
   // horiz: wall runs along x at z = fixed; otherwise along z at x = fixed
   const edge = (ops, a0, a1, fixed, horiz, m) => {
     const box = (u, y, len, h) => horiz
@@ -673,8 +694,16 @@ function buildWalls(g, r, top, mat, level, outerMat, ext) {
       : addBox(g, fixed, y, u, T, h, len, m);
     for (const [s, e] of runs(a0, a1, ops)) box(s, top, e - s, WALL_H);
     for (const o of ops) {
-      box(o.c0, top + DOOR_H, DOOR_W, WALL_H - DOOR_H);
-      if (!doorUsed.has(o.i)) {
+      const w = o.c1 - o.c0, sill = o.sill, head = o.head;
+      if (sill > 0) box(o.c0, top, w, sill);
+      box(o.c0, top + head, w, WALL_H - head);
+      if (o.win) {
+        if (horiz) addBox(g, o.c0, top + sill, fixed + T / 2 - 1, w, head - sill, 2, glassMat);
+        else addBox(g, fixed + T / 2 - 1, top + sill, o.c0, 2, head - sill, w, glassMat);
+        const mc = o.c0 + w / 2 - 1;   // central mullion
+        if (horiz) addBox(g, mc, top + sill, fixed + T / 2 - 1.5, 2, head - sill, 3, frameMat);
+        else addBox(g, fixed + T / 2 - 1.5, top + sill, mc, 3, head - sill, 2, frameMat);
+      } else if (!doorUsed.has(o.i)) {
         doorUsed.add(o.i);
         if (horiz) addBox(g, o.c0, top, fixed + T / 2 - 2, DOOR_W, DOOR_H, 4, doorMat);
         else addBox(g, fixed + T / 2 - 2, top, o.c0, 4, DOOR_H, DOOR_W, doorMat);
