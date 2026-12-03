@@ -82,11 +82,6 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
     <label class="chk"><input type="checkbox" id="chkRoof"> Roof</label>
     <label class="chk"><input type="checkbox" id="chkGlass"> Transparent walls</label>
     <label class="chk"><input type="checkbox" id="chkNight"> Night mode</label>
-    <label class="chk"><input type="checkbox" id="chkFacade" checked> Front elevation</label>
-    <div class="row" style="margin:4px 0 6px">
-      <button data-palette="charcoal" class="on">Charcoal</button>
-      <button data-palette="white">White</button>
-    </div>
     <div class="stat" id="stats"></div>
 
     <h2>Rooms</h2>
@@ -137,7 +132,7 @@ const ROOMS = [
   { id:'g-sitout', name:'Sitout', size:'260 × 200 cm', level:0, kind:'outdoor', rect:[518,630,705,780], floor:'deck', lights:1, furnish:'sitout' },
   { id:'g-court', name:'Courtyard (Prayer)', size:'open garden', level:0, kind:'outdoor', rect:[705,530,858,760], floor:'grass', lights:1, furnish:'courtG' },
   { id:'g-patio', name:'Patio', size:'170 × 530 cm', level:0, kind:'outdoor', rect:[1178,380,1290,750], floor:'deck', lights:2, furnish:'patio' },
-  { id:'g-porch', name:'Porch & Parking', size:'320 × 550 cm', level:0, kind:'outdoor', rect:[200,775,500,1000], floor:'stone', lights:1, furnish:'porch' },
+  { id:'g-porch', name:'Porch & Parking', size:'320 × 550 cm', level:0, kind:'outdoor', rect:[858,760,1228,985], floor:'stone', lights:1, furnish:'porch' },
 
   // ---------- First floor ----------
   { id:'f-master', name:'Master Bedroom', size:'420 × 360 cm', level:1, kind:'indoor', rect:[175,160,483,465], wall:'#c9d9c5', floor:'wood', lights:2, furnish:'masterF' },
@@ -586,102 +581,6 @@ buildStairs();
 ROOMS.forEach(buildRoom);
 
 /* ============================================================
-   5b. Front elevation, from the anticipated front view.
-   Built as a facade on the porch's south edge (cm). u runs left→right.
-   The elevation is wider than the plan's porch, so it is an
-   approximation of the street face, not a survey.
-   ============================================================ */
-// Front wall sits on the formal living / family living south line (z = 322 cm).
-// Width spans the house front from the formal living west edge to the family living east edge.
-const FAC = { x0: -500, z0: 322 };
-const FAC_SX = 1370 / 1200;   // design drawn 1200 wide, scaled to the house front (13.7 m)
-const FAC_MATS = {
-  wall: new THREE.MeshStandardMaterial({ color: '#3b3c40', roughness: 0.9 }),
-  slat: new THREE.MeshStandardMaterial({ color: '#5a3b28', roughness: 0.7 }),
-};
-const FAC_PALETTES = {
-  charcoal: { wall: '#3b3c40', slat: '#5a3b28' },
-  white: { wall: '#f1f1ee', slat: '#3e434b' },
-};
-const facadeFrame = matC('#1c1d20', { rough: 0.5 });
-const facadeGlass = matC('#9fb3b8', { rough: 0.1, opacity: 0.45 });
-const facadeDoor = matC('#1d1d1f', { rough: 0.4 });
-const facadeWarm = matC('#d9c8a4', { rough: 0.9 });
-const facadeGreen = matC('#4f8a4f', { rough: 1 });
-const facadeGroup = new THREE.Group();
-world.add(facadeGroup);
-
-function setPalette(name) {
-  const p = FAC_PALETTES[name];
-  FAC_MATS.wall.color.set(p.wall);
-  FAC_MATS.slat.color.set(p.slat);
-  document.querySelectorAll('[data-palette]').forEach(b => b.classList.toggle('on', b.dataset.palette === name));
-}
-
-{
-  // Every element's front face sits at least 36 cm in front of the wall line,
-  // so doors, glazing and fixtures project out of the wall instead of hiding inside it.
-  const F = (u, y, w, h, d, m) => {
-    const front = Math.max(d, 36);
-    return addBox(facadeGroup, FAC.x0 + u * FAC_SX, y, FAC.z0 + front - d, w * FAC_SX, h, d, m);
-  };
-  const wallM = FAC_MATS.wall, slatM = FAC_MATS.slat;
-
-  // Masses
-  F(0, 0, 1200, 320, 30, wallM);                     // ground floor
-  F(0, 320, 1200, 300, 22, wallM);                   // first floor
-  F(440, 320, 320, 300, 30, wallM);                  // centre block
-  F(0, 620, 220, 30, 20, wallM);                     // top-left parapet
-  F(470, 620, 380, 16, 30, wallM);                   // roof terrace slab
-
-  // Ground floor: garage (left), entrance (centre), window (right)
-  F(20, 0, 300, 290, 6, facadeWarm);
-  F(470, 300, 270, 18, 90, wallM);                   // entrance canopy
-  F(490, 0, 60, 290, 6, facadeGlass);
-  F(560, 0, 90, 230, 10, facadeDoor);                // double door
-  F(670, 0, 60, 290, 6, facadeGlass);
-  F(1030, 60, 130, 180, 4, facadeGlass);
-
-  // First floor left: wood-slat panel with wall uplights
-  for (let i = 0; i < 19; i++) F(i * 18, 320, 6, 300, 40, slatM);
-  F(170, 430, 6, 30, 6, FIXTURE_MAT);
-  F(300, 430, 6, 30, 6, FIXTURE_MAT);
-
-  // First floor centre: balcony with French doors and glass railing
-  F(455, 320, 290, 20, 90, wallM);
-  F(500, 340, 200, 220, 4, facadeGlass);
-  F(498, 340, 4, 226, 8, facadeFrame);
-  F(698, 340, 4, 226, 8, facadeFrame);
-  F(498, 558, 204, 6, 8, facadeFrame);
-  F(498, 336, 204, 6, 8, facadeFrame);
-  F(455, 340, 290, 80, 3, facadeGlass);
-  F(560, 360, 6, 6, 6, facadeGreen);                 // balcony planting
-  F(660, 360, 8, 8, 8, facadeGreen);
-
-  // First floor right: tall slat column with vertical light strip
-  for (let i = 0; i < 12; i++) F(820 + i * 16, 0, 8, 640, 40, slatM);
-  F(950, 60, 4, 560, 6, FIXTURE_MAT);
-  F(1040, 340, 90, 170, 4, facadeGlass);             // upper right window
-
-  // Roof: glass pergola over the terrace, with planting
-  F(470, 636, 380, 60, 3, facadeGlass);
-  F(470, 720, 700, 6, 6, facadeFrame);
-  F(470, 640, 6, 80, 6, facadeFrame);
-  F(1164, 640, 6, 80, 6, facadeFrame);
-  F(520, 652, 120, 40, 30, facadeGreen);
-  F(760, 652, 140, 50, 30, facadeGreen);
-  F(0, 650, 220, 3, 3, facadeFrame);
-
-  // Low open gate along the porch front (porch spans x -504..-84 cm, z 357..672).
-  // Only three slim rails, so the background stays visible through it.
-  const PORCH_FRONT_Z = (1000 - 520) * PX;   // 672 cm
-  const gx0 = (200 - CX) * PX, gx1 = (500 - CX) * PX;
-  for (const y of [40, 90, 140]) addBox(facadeGroup, gx0, y, PORCH_FRONT_Z, gx1 - gx0, 3, 3, facadeFrame);
-  for (const x of [gx0, gx1 - 8]) addBox(facadeGroup, x, 0, PORCH_FRONT_Z, 8, 160, 8, facadeFrame);
-}
-setPalette('charcoal');
-
-/* ============================================================
    6. UI and interaction
    ============================================================ */
 const $ = id => document.getElementById(id);
@@ -773,8 +672,6 @@ chkFurn.onchange = () => { ROOMS.forEach(d => { d.furn.visible = chkFurn.checked
 chkRoof.onchange = applyLevel;
 chkGlass.onchange = applyGlass;
 chkNight.onchange = applyNight;
-$('chkFacade').onchange = e => { facadeGroup.visible = e.target.checked; };
-document.querySelectorAll('[data-palette]').forEach(b => b.onclick = () => setPalette(b.dataset.palette));
 
 document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => {
   state.level = b.dataset.level;
@@ -787,7 +684,7 @@ let goalPos = null, goalTgt = null;
 const VIEWS = {
   iso: new THREE.Vector3(16, 20, 22),
   top: new THREE.Vector3(0.01, 36, 0.02),
-  front: new THREE.Vector3(0, 4, 34),
+  front: new THREE.Vector3(0, 7, 30),
 };
 function flyTo(pos, tgt) { goalPos = pos.clone(); goalTgt = tgt.clone(); }
 function setView(name) {
