@@ -91,6 +91,7 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
     <input type="checkbox" id="chkGuide" checked hidden>
     <input type="checkbox" id="chkVoice" hidden>
     <input type="checkbox" id="chkPeople" hidden>
+    <input type="checkbox" id="chkFree" hidden>
     <div class="row" style="margin:6px 0">
       <button type="button" class="tog" data-toggle="chkGlass">Transparent walls</button>
       <button type="button" class="tog" data-toggle="chkOuterGlass">Glass outer walls</button>
@@ -98,6 +99,7 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
       <button type="button" class="tog on" data-toggle="chkGuide">Guide walks to rooms</button>
       <button type="button" class="tog" data-toggle="chkVoice">Guide speaks</button>
       <button type="button" class="tog" data-toggle="chkPeople">People</button>
+      <button type="button" class="tog" data-toggle="chkFree">Free look</button>
     </div>
     <div class="stat" id="measTotals" hidden>Ground 131 m² (1410 sq ft) · First 118 m² (1270 sq ft) · Total 249 m² (2680 sq ft) · dimensions in cm, as printed on the plans</div>
     <div class="row" id="measScope" hidden style="margin:6px 0">
@@ -1249,7 +1251,51 @@ const VIEWS = {
   front: new THREE.Vector3(0, 7, 30),
 };
 function flyTo(pos, tgt) { goalPos = pos.clone(); goalTgt = tgt.clone(); }
+// Dragging or scrolling takes control back: a camera preset still flying in stops
+controls.addEventListener('start', () => { goalPos = null; goalTgt = null; });
+
+// Free look: WASD/arrows move through the house, drag to turn, Q/E or Space/C go up or down, Shift is faster
+let freeLook = false;
+const heldKeys = new Set();
+const FREE_KEYS = ['w', 'a', 's', 'd', 'q', 'e', ' ', 'c', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (freeLook && FREE_KEYS.includes(k)) { heldKeys.add(k); e.preventDefault(); }
+});
+window.addEventListener('keyup', e => heldKeys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => heldKeys.clear());
+function setFreeLook(on) {
+  freeLook = on;
+  controls.minDistance = on ? 0.3 : 3;
+  controls.maxDistance = on ? 200 : 90;
+  controls.maxPolarAngle = on ? Math.PI * 0.95 : Math.PI * 0.49;
+  controls.enablePan = on;
+  if (on) { goalPos = null; goalTgt = null; } else heldKeys.clear();
+  $('hint').textContent = on
+    ? 'Free look · WASD / arrows move · drag to turn · Q/E or Space/C up and down · Shift faster'
+    : 'Drag to orbit · scroll or pinch to zoom · click a room to select it';
+}
+document.querySelector('[data-toggle="chkFree"]').addEventListener('click', () => setTimeout(() => setFreeLook($('chkFree').checked), 0));
+const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _mv = new THREE.Vector3();
+function updateFreeLook(dt) {
+  if (!freeLook || heldKeys.size === 0) return;
+  _fwd.subVectors(controls.target, camera.position); _fwd.y = 0;
+  if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1);
+  _fwd.normalize();
+  _right.set(-_fwd.z, 0, _fwd.x);           // forward x up
+  _mv.set(0, 0, 0);
+  if (heldKeys.has('w') || heldKeys.has('arrowup')) _mv.add(_fwd);
+  if (heldKeys.has('s') || heldKeys.has('arrowdown')) _mv.sub(_fwd);
+  if (heldKeys.has('d') || heldKeys.has('arrowright')) _mv.add(_right);
+  if (heldKeys.has('a') || heldKeys.has('arrowleft')) _mv.sub(_right);
+  if (heldKeys.has('e') || heldKeys.has(' ')) _mv.y += 1;
+  if (heldKeys.has('q') || heldKeys.has('c')) _mv.y -= 1;
+  if (_mv.lengthSq() === 0) return;
+  _mv.normalize().multiplyScalar((heldKeys.has('shift') ? 9 : 4) * dt);   // metres per second
+  camera.position.add(_mv); controls.target.add(_mv);
+}
 function setView(name) {
+  if (freeLook) { $('chkFree').checked = false; document.querySelector('[data-toggle="chkFree"]').classList.remove('on'); setFreeLook(false); }
   flyTo(HOME.clone().add(VIEWS[name]), HOME);
   document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === name));
 }
@@ -1522,6 +1568,7 @@ renderer.setAnimationLoop(() => {
     if (camera.position.distanceTo(goalPos) < 0.02) goalPos = null;
   }
   updateGuide(dt);
+  updateFreeLook(dt);
   for (const f of PERSON_ANIM) f(now);
   controls.update();
   renderer.render(scene, camera);
