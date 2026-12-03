@@ -137,7 +137,7 @@ const ROOMS = [
   { id:'g-sitout', name:'Sitout', size:'260 × 200 cm', level:0, kind:'outdoor', rect:[518,630,705,780], floor:'deck', lights:1, furnish:'sitout' },
   { id:'g-court', name:'Courtyard (Prayer)', size:'open garden', level:0, kind:'outdoor', rect:[705,530,858,760], floor:'grass', lights:1, furnish:'courtG' },
   { id:'g-patio', name:'Patio', size:'170 × 530 cm', level:0, kind:'outdoor', rect:[1178,380,1290,750], floor:'deck', lights:2, furnish:'patio' },
-  { id:'g-porch', name:'Porch & Parking', size:'320 × 550 cm', level:0, kind:'outdoor', rect:[858,760,1228,985], floor:'stone', lights:1, furnish:'porch' },
+  { id:'g-porch', name:'Porch & Parking', size:'320 × 550 cm', level:0, kind:'outdoor', rect:[200,775,500,1000], floor:'stone', lights:1, furnish:'porch' },
 
   // ---------- First floor ----------
   { id:'f-master', name:'Master Bedroom', size:'420 × 360 cm', level:1, kind:'indoor', rect:[175,160,483,465], wall:'#c9d9c5', floor:'wood', lights:2, furnish:'masterF' },
@@ -591,7 +591,10 @@ ROOMS.forEach(buildRoom);
    The elevation is wider than the plan's porch, so it is an
    approximation of the street face, not a survey.
    ============================================================ */
-const FAC = { x0: 76, z0: 651 };
+// Front wall sits on the formal living / family living south line (z = 322 cm).
+// Width spans the house front from the formal living west edge to the family living east edge.
+const FAC = { x0: -500, z0: 322 };
+const FAC_SX = 1370 / 1200;   // design drawn 1200 wide, scaled to the house front (13.7 m)
 const FAC_MATS = {
   wall: new THREE.MeshStandardMaterial({ color: '#3b3c40', roughness: 0.9 }),
   slat: new THREE.MeshStandardMaterial({ color: '#5a3b28', roughness: 0.7 }),
@@ -616,7 +619,7 @@ function setPalette(name) {
 }
 
 {
-  const F = (u, y, w, h, d, m) => addBox(facadeGroup, FAC.x0 + u, y, FAC.z0, w, h, d, m);
+  const F = (u, y, w, h, d, m) => addBox(facadeGroup, FAC.x0 + u * FAC_SX, y, FAC.z0, w * FAC_SX, h, d, m);
   const wallM = FAC_MATS.wall, slatM = FAC_MATS.slat;
 
   // Masses
@@ -664,15 +667,12 @@ function setPalette(name) {
   F(760, 652, 140, 50, 30, facadeGreen);
   F(0, 650, 220, 3, 3, facadeFrame);
 
-  // Boundary: horizontal-slat gate in the centre, fence either side
-  const GATE_Z = FAC.z0 + 60;
-  for (let j = 0; j < 14; j++) {
-    const y = 10 + j * 13;
-    addBox(facadeGroup, FAC.x0 + 380, y, GATE_Z, 440, 4, 5, facadeFrame);
-    addBox(facadeGroup, FAC.x0, y, GATE_Z, 370, 4, 4, facadeFrame);
-    addBox(facadeGroup, FAC.x0 + 830, y, GATE_Z, 370, 4, 4, facadeFrame);
-  }
-  for (const u of [364, 820]) addBox(facadeGroup, FAC.x0 + u, 0, GATE_Z, 16, 190, 16, facadeFrame);
+  // Low open gate along the porch front (porch spans x -504..-84 cm, z 357..672).
+  // Only three slim rails, so the background stays visible through it.
+  const PORCH_FRONT_Z = (1000 - 520) * PX;   // 672 cm
+  const gx0 = (200 - CX) * PX, gx1 = (500 - CX) * PX;
+  for (const y of [40, 90, 140]) addBox(facadeGroup, gx0, y, PORCH_FRONT_Z, gx1 - gx0, 3, 3, facadeFrame);
+  for (const x of [gx0, gx1 - 8]) addBox(facadeGroup, x, 0, PORCH_FRONT_Z, 8, 160, 8, facadeFrame);
 }
 setPalette('charcoal');
 
