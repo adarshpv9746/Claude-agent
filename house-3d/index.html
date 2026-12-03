@@ -40,6 +40,8 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
 #roomList button{text-align:left;border-radius:6px;font-size:13px}
 .stat{color:var(--muted);font-size:12px}
 [hidden]{display:none!important}
+#measures{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.dim{position:absolute;transform:translate(-50%,-50%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
 #selCard{background:var(--chip);border-radius:10px;padding:12px;margin-top:8px}
 @media (max-width:760px){
   #wrap{grid-template-columns:minmax(0,1fr);grid-template-rows:58vh auto;height:auto;min-height:100vh}
@@ -57,7 +59,7 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
 </head>
 <body>
 <div id="wrap">
-  <div id="view"><div id="hint">Drag to orbit · scroll or pinch to zoom · click a room to select it</div></div>
+  <div id="view"><div id="hint">Drag to orbit · scroll or pinch to zoom · click a room to select it</div><div id="measures"></div></div>
   <aside id="panel">
     <h1>Proposed Residence · 3D</h1>
     <div class="sub">Malikadavu · ground 131 m² · first 118 m² · built from the floor plans (1 : 100)</div>
@@ -80,8 +82,15 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
     <label class="chk"><input type="checkbox" id="chkLights" checked> Lights on (all rooms)</label>
     <label class="chk"><input type="checkbox" id="chkFurn" checked> Furniture (all rooms)</label>
     <label class="chk"><input type="checkbox" id="chkRoof"> Roof</label>
-    <label class="chk"><input type="checkbox" id="chkGlass"> Transparent walls (all)</label>
-    <label class="chk"><input type="checkbox" id="chkOuterGlass"> Glass outer walls</label>
+    <input type="checkbox" id="chkGlass" hidden>
+    <input type="checkbox" id="chkOuterGlass" hidden>
+    <input type="checkbox" id="chkMeas" hidden>
+    <div class="row" style="margin:6px 0">
+      <button type="button" class="tog" data-toggle="chkGlass">Transparent walls</button>
+      <button type="button" class="tog" data-toggle="chkOuterGlass">Glass outer walls</button>
+      <button type="button" class="tog" data-toggle="chkMeas">Measurements</button>
+    </div>
+    <div class="stat" id="measTotals" hidden>Ground 131 m² (1410 sq ft) · First 118 m² (1270 sq ft) · Total 249 m² (2680 sq ft) · dimensions in cm, as printed on the plans</div>
     <label class="chk"><input type="checkbox" id="chkNight"> Night mode</label>
     <h2>Wall colour (all rooms)</h2>
     <div class="row" id="allSwatches"></div>
@@ -638,6 +647,29 @@ function buildRoom(def) {
   def.furn = furn;
   if (def.furnish && FURN[def.furnish]) FURN[def.furnish](makeKit(furn, r.x0, top, r.z0, W, D));
 
+  // Dimension lines for the plan's printed figures (hidden until Measurements is on)
+  if (def.dims) {
+    const mg = new THREE.Group();
+    mg.visible = false;
+    g.add(mg);
+    def.measG = mg;
+    const y = top + 2, inset = T + 8;
+    if (def.dims.x) {
+      const z = r.z0 + inset, x0 = r.x0 + 15, len = W - 30;
+      measBar(mg, x0, y, z, len, 1.5, 1.5);
+      measBar(mg, x0, y, z - 6, 1.5, 1.5, 12);
+      measBar(mg, x0 + len - 1.5, y, z - 6, 1.5, 1.5, 12);
+      addMeasLabel(mg, def.dims.x, [x0 + len / 2, y + 40, z]);
+    }
+    if (def.dims.z) {
+      const x = r.x0 + inset, z0 = r.z0 + 15, len = D - 30;
+      measBar(mg, x, y, z0, 1.5, 1.5, len);
+      measBar(mg, x - 6, y, z0, 12, 1.5, 1.5);
+      measBar(mg, x - 6, y, z0 + len - 1.5, 12, 1.5, 1.5);
+      addMeasLabel(mg, def.dims.z, [x, y + 40, z0 + len / 2]);
+    }
+  }
+
   // Lights: a ceiling fixture plus a point light per light point
   const lg = new THREE.Group();
   g.add(lg);
@@ -686,6 +718,35 @@ function computeExterior() {
   }
 }
 computeExterior();
+
+/* Figures printed on the plans (cm). x = width, z = depth, as labelled on the sheet.
+   The dimension lines follow the model's geometry; the labels show the plan's own figures. */
+const PLAN_DIMS = {
+  'g-master': { x: 420, z: 360 }, 'g-toilet': { x: 250, z: 160 }, 'g-formal': { x: 420, z: 300 },
+  'g-foyer': { z: 160 }, 'g-dining': { x: 500, z: 320 }, 'g-wkitchen': { x: 445, z: 180 },
+  'g-family': { x: 420, z: 720 }, 'g-sitout': { x: 260, z: 200 }, 'g-court': { x: 220 },
+  'g-patio': { x: 170, z: 530 }, 'g-porch': { x: 320, z: 550 },
+  'f-master': { x: 420, z: 360 }, 'f-walkin': { x: 300, z: 200 }, 'f-toilet1': { x: 300, z: 200 },
+  'f-pass1': { z: 120 }, 'f-pass2': { x: 130 }, 'f-toilet2': { x: 270, z: 170 },
+  'f-guest': { x: 420, z: 360 }, 'f-balcony': { x: 260, z: 200 },
+};
+ROOMS.forEach(d => { d.dims = PLAN_DIMS[d.id] || null; });
+const dimMat = new THREE.MeshBasicMaterial({ color: '#1c1d20' });
+const MEAS_LABELS = [];
+const measEl = document.getElementById('measures');
+function measBar(parent, x, y, z, w, h, d) {
+  const m = new THREE.Mesh(BOX, dimMat);
+  m.scale.set(w, h, d);
+  m.position.set(x + w / 2, y + h / 2, z + d / 2);
+  parent.add(m);
+}
+function addMeasLabel(node, value, pos) {
+  const el = document.createElement('span');
+  el.className = 'dim';
+  el.textContent = `${value} cm`;
+  measEl.appendChild(el);
+  MEAS_LABELS.push({ el, node, pos });
+}
 
 buildStairs();
 ROOMS.forEach(buildRoom);
@@ -812,6 +873,37 @@ chkFurn.onchange = () => { ROOMS.forEach(d => { d.furn.visible = chkFurn.checked
 chkRoof.onchange = applyLevel;
 chkGlass.onchange = applyGlass;
 chkOuterGlass.onchange = applyGlass;
+
+const chkMeas = $('chkMeas');
+function applyMeasures() {
+  const on = chkMeas.checked;
+  ROOMS.forEach(d => { if (d.measG) d.measG.visible = on; });
+  $('measTotals').hidden = !on;
+}
+chkMeas.onchange = applyMeasures;
+
+// Pill-style toggle buttons drive the hidden checkboxes
+document.querySelectorAll('[data-toggle]').forEach(b => {
+  const cb = $(b.dataset.toggle);
+  const sync = () => b.classList.toggle('on', cb.checked);
+  b.onclick = () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); sync(); };
+  sync();
+});
+
+// Keep dimension labels on their dimension lines as the camera moves
+const _proj = new THREE.Vector3();
+function updateMeasures() {
+  const w = view.clientWidth, h = view.clientHeight;
+  for (const L of MEAS_LABELS) {
+    if (!chkMeas.checked || !visibleChain(L.node)) { L.el.style.display = 'none'; continue; }
+    // world group is scaled 0.01, so cm → metres
+    _proj.set(L.pos[0] * 0.01, L.pos[1] * 0.01, L.pos[2] * 0.01).project(camera);
+    const onScreen = _proj.z < 1 && Math.abs(_proj.x) < 1.1 && Math.abs(_proj.y) < 1.1;
+    L.el.style.display = onScreen ? '' : 'none';
+    L.el.style.left = ((_proj.x + 1) / 2 * w) + 'px';
+    L.el.style.top = ((1 - _proj.y) / 2 * h) + 'px';
+  }
+}
 chkNight.onchange = applyNight;
 
 document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => {
@@ -887,6 +979,7 @@ renderer.setAnimationLoop(() => {
   }
   controls.update();
   renderer.render(scene, camera);
+  updateMeasures();
 });
 </script>
 </body>
