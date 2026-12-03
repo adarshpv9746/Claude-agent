@@ -90,12 +90,14 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
     <input type="checkbox" id="chkMeas" hidden>
     <input type="checkbox" id="chkGuide" checked hidden>
     <input type="checkbox" id="chkVoice" hidden>
+    <input type="checkbox" id="chkPeople" hidden>
     <div class="row" style="margin:6px 0">
       <button type="button" class="tog" data-toggle="chkGlass">Transparent walls</button>
       <button type="button" class="tog" data-toggle="chkOuterGlass">Glass outer walls</button>
       <button type="button" class="tog" data-toggle="chkMeas">Measurements</button>
       <button type="button" class="tog on" data-toggle="chkGuide">Guide walks to rooms</button>
       <button type="button" class="tog" data-toggle="chkVoice">Guide speaks</button>
+      <button type="button" class="tog" data-toggle="chkPeople">People</button>
     </div>
     <div class="stat" id="measTotals" hidden>Ground 131 m² (1410 sq ft) · First 118 m² (1270 sq ft) · Total 249 m² (2680 sq ft) · dimensions in cm, as printed on the plans</div>
     <div class="row" id="measScope" hidden style="margin:6px 0">
@@ -736,6 +738,96 @@ function lightSpots(n, r, W, D) {
   });
 }
 
+// ---------- People mode: figures sitting, lying, standing and moving in each room ----------
+const PERSON_GEO = { head: new THREE.SphereGeometry(11, 16, 12), hair: new THREE.SphereGeometry(11.6, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2) };
+const PERSON_ANIM = [];   // per-frame limb updates, called from the loop
+const PERSON_COLOURS = [['#c0392b', '#2c3e50'], ['#2e86c1', '#34495e'], ['#27ae60', '#4a235a'], ['#d68910', '#1b2631'], ['#8e44ad', '#333333'], ['#16a085', '#5d4037']];
+let personCount = 0;
+// Figure built like the guide (about 190 cm). Poses:
+//  stand      on the floor
+//  sit        seat height S above the root, legs reaching the floor, legs swing
+//  lie        on the back (bed, sofa, lounger), root at the top of the surface
+//  chairStand on a chair seat (height S), one arm raised and waving
+function addPerson(parent, pose, x, y, z, yaw, S = 48) {
+  const [shirtHex, pantsHex] = PERSON_COLOURS[personCount++ % PERSON_COLOURS.length];
+  const shirt = matC(shirtHex, { rough: 0.8 }), pants = matC(pantsHex, { rough: 0.8 });
+  const skin = matC('#e0b48f', { rough: 0.7 }), dark = matC('#2b2118', { rough: 0.9 });
+  const root = new THREE.Group();
+  root.position.set(x, y, z); root.rotation.y = yaw;
+  parent.add(root);
+  const fig = new THREE.Group(); root.add(fig);
+  const lL = new THREE.Group(), lR = new THREE.Group(), aL = new THREE.Group(), aR = new THREE.Group();
+  lL.position.set(-8, 82, 0); lR.position.set(8, 82, 0);
+  aL.position.set(-23, 150, 0); aR.position.set(23, 150, 0);
+  [lL, lR, aL, aR].forEach(q => fig.add(q));
+  for (const lg of [lL, lR]) { addBox(lg, -5, -80, -5, 10, 80, 10, pants); addBox(lg, -6, -82, -8, 12, 5, 17, dark); }
+  for (const ar of [aL, aR]) addBox(ar, -5, -62, -5, 10, 62, 10, shirt);
+  addBox(fig, -18, 80, -10, 36, 72, 20, shirt);
+  addBox(fig, -4, 152, -4, 8, 8, 8, skin);
+  const head = new THREE.Mesh(PERSON_GEO.head, skin); head.position.set(0, 168, 0); fig.add(head);
+  const hair = new THREE.Mesh(PERSON_GEO.hair, dark); hair.position.set(0, 169, -0.5); fig.add(hair);
+  const phase = personCount * 1.7;
+
+  if (pose === 'sit') {
+    fig.position.y = S - 82;                              // hips at seat height
+    const base = -(Math.PI / 2 - Math.asin(S / 80));      // legs reach the floor in front
+    lL.rotation.x = lR.rotation.x = base;
+    aL.rotation.x = aR.rotation.x = -0.9;                 // hands in lap
+    PERSON_ANIM.push(t => {                               // legs swinging
+      lL.rotation.x = base + Math.sin(t * 2.4 + phase) * 0.16;
+      lR.rotation.x = base + Math.sin(t * 2.4 + phase + Math.PI) * 0.16;
+    });
+  } else if (pose === 'lie') {
+    fig.rotation.x = -Math.PI / 2;                        // head toward -z, back up
+    aL.rotation.z = 0.25; aR.rotation.z = -0.25;
+  } else if (pose === 'chairStand') {
+    aR.rotation.x = -2.6;                                  // reaching up
+    PERSON_ANIM.push(t => { aR.rotation.x = -2.6 + Math.sin(t * 3 + phase) * 0.25; });
+  } else {
+    PERSON_ANIM.push(t => { aL.rotation.x = Math.sin(t * 1.2 + phase) * 0.04; aR.rotation.x = -Math.sin(t * 1.2 + phase) * 0.04; });
+  }
+  return root;
+}
+// Room-local positions (cm from the room corner). Matched to the furniture in FURN.
+// y: root height above the floor (lie: top of the surface + 10; chairStand: seat height)
+const PEOPLE = {
+  'g-master': [{ p: 'lie', x: 210, z: 200, y: 62, yaw: 0 }, { p: 'sit', x: 60, z: 308, yaw: 0 }],
+  'g-formal': [{ p: 'sit', x: 195, z: 224, yaw: Math.PI }],
+  'g-foyer': [{ p: 'stand', x: 200, z: 60, yaw: 0 }],
+  'g-hall': [{ p: 'stand', x: 150, z: 47, yaw: 0 }],
+  'g-dining': [
+    { p: 'sit', x: 227, z: 198, yaw: Math.PI }, { p: 'sit', x: 302, z: 198, yaw: Math.PI }, { p: 'sit', x: 377, z: 198, yaw: Math.PI }],
+  'g-wkitchen': [{ p: 'chairStand', x: 221, z: 95, y: 48, yaw: 0, prop: 'chair' }],
+  'g-family': [{ p: 'lie', x: 350, z: 339, y: 58, yaw: Math.PI / 2 }, { p: 'stand', x: 300, z: 520, yaw: 0 }],
+  'g-sitout': [{ p: 'sit', x: 61, z: 75, yaw: 0 }, { p: 'sit', x: 129, z: 75, yaw: 0 }],
+  'g-court': [{ p: 'stand', x: 120, z: 170, yaw: 0 }],
+  'g-patio': [{ p: 'lie', x: 48, z: 230, y: 45, yaw: 0 }],
+  'g-porch': [{ p: 'stand', x: 240, z: 300, yaw: 0 }],
+  'f-master': [{ p: 'lie', x: 210, z: 200, y: 62, yaw: 0 }, { p: 'sit', x: 60, z: 308, yaw: 0 }],
+  'f-walkin': [{ p: 'stand', x: 150, z: 200, yaw: 0 }],
+  'f-pass1': [{ p: 'stand', x: 150, z: 60, yaw: 0 }],
+  'f-landing': [{ p: 'stand', x: 200, z: 50, yaw: 0 }],
+  'f-terrace': [{ p: 'lie', x: 70, z: 230, y: 45, yaw: 0 }],
+  'f-balcony': [{ p: 'sit', x: 81, z: 123, yaw: 0 }, { p: 'sit', x: 191, z: 123, yaw: 0 }],
+  'f-obalcony': [{ p: 'stand', x: 200, z: 110, yaw: 0 }],
+  'f-guest': [{ p: 'lie', x: 217, z: 200, y: 62, yaw: 0 }, { p: 'sit', x: 217, z: 225, y: 0, yaw: 0, S: 52 }, { p: 'sit', x: 81, z: 247, yaw: 0 }],
+};
+const chkPeople = document.getElementById('chkPeople');
+function buildPeople(def, r, top, W, D) {
+  const list = PEOPLE[def.id];
+  if (!list) return;
+  const pg = new THREE.Group();
+  pg.visible = chkPeople.checked;
+  def.group.add(pg);
+  def.people = pg;
+  const k = makeKit(pg, r.x0, top, r.z0, W, D);
+  for (const q of list) {
+    if (q.prop === 'chair') P.chair(k, 200, 75, 1, '#8b6b4a');
+    addPerson(pg, q.p, r.x0 + q.x, top + (q.y || 0), r.z0 + q.z, q.yaw, q.S || 48);
+  }
+}
+chkPeople.onchange = () => ROOMS.forEach(d => { if (d.people) d.people.visible = chkPeople.checked; });
+
 function buildRoom(def) {
   const r = R(def.rect);
   const W = r.x1 - r.x0, D = r.z1 - r.z0;
@@ -795,6 +887,7 @@ function buildRoom(def) {
   g.add(furn);
   def.furn = furn;
   if (def.furnish && FURN[def.furnish]) FURN[def.furnish](makeKit(furn, r.x0, top, r.z0, W, D));
+  buildPeople(def, r, top, W, D);
 
   // Dimension lines are built on first use (see buildMeasures)
   def.geom = { r, W, D, top };
@@ -1376,6 +1469,7 @@ renderer.setAnimationLoop(() => {
     if (camera.position.distanceTo(goalPos) < 0.02) goalPos = null;
   }
   updateGuide(dt);
+  for (const f of PERSON_ANIM) f(now);
   controls.update();
   renderer.render(scene, camera);
   updateMeasures();
