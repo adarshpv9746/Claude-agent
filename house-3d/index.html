@@ -157,7 +157,7 @@ const ROOMS = [
   { id:'g-formal', name:'Formal Living', size:'420 × 300 cm', level:0, kind:'indoor', rect:[203,545,518,765], wall:'#f3eee4', floor:'wood', lights:2, furnish:'formal' },
   { id:'g-foyer', name:'Foyer', size:'160 cm wide', level:0, kind:'indoor', rect:[518,452,858,535], wall:'#e9b9a4', floor:'stone', lights:1, furnish:'foyer' },
   { id:'g-hall', name:'Stair Hall', size:'open to stairs', level:0, kind:'open', rect:[518,385,858,452], floor:'stone', lights:1, furnish:null },
-  { id:'g-dining', name:'Dining Area', size:'500 × 320 cm', level:0, kind:'indoor', rect:[518,160,858,385], wall:'#c9d9c5', floor:'wood', lights:2, furnish:'dining' },
+  { id:'g-dining', name:'Dining Area (double height)', size:'500 × 320 cm', level:0, kind:'indoor', double:true, rect:[518,160,858,385], wall:'#c9d9c5', floor:'wood', lights:2, furnish:'dining' },
   { id:'g-wkitchen', name:'Working Kitchen', size:'445 × 180 cm', level:0, kind:'indoor', rect:[860,122,1178,250], wall:'#f3eee4', floor:'tile', lights:1, furnish:'wkitchen' },
   { id:'g-family', name:'Master Kitchen + Family Living', size:'420 × 720 cm', level:0, kind:'indoor', rect:[860,255,1178,750], wall:'#f2e2a8', floor:'wood', lights:3, furnish:'family' },
   { id:'g-sitout', name:'Sitout', size:'260 × 200 cm', level:0, kind:'outdoor', rect:[518,630,705,780], floor:'deck', lights:1, furnish:'sitout' },
@@ -321,6 +321,8 @@ const levels = [new THREE.Group(), new THREE.Group()];
 levels.forEach(g => world.add(g));
 const roofGroup = new THREE.Group();
 world.add(roofGroup);
+const dhRoofGroup = new THREE.Group();   // roof over double-height spaces
+world.add(dhRoofGroup);
 const sharedGroup = new THREE.Group();
 world.add(sharedGroup);
 
@@ -648,7 +650,7 @@ const doorMat = matC('#b98b5e', { rough: 0.6 });
 const doorUsed = new Set();
 
 // Wall for one indoor room, split around its door openings.
-function buildWalls(g, r, top, mat, level, outerMat, ext) {
+function buildWalls(g, r, top, mat, level, outerMat, ext, H = WALL_H) {
   const open = { n: [], s: [], w: [], e: [] };
   const glassMat = matC('#9fd3e6', { rough: 0.1, opacity: 0.35 });
   const frameMat = matC('#f4f4f2', { rough: 0.5 });
@@ -699,11 +701,11 @@ function buildWalls(g, r, top, mat, level, outerMat, ext) {
     const box = (u, y, len, h) => horiz
       ? addBox(g, u, y, fixed, len, h, T, m)
       : addBox(g, fixed, y, u, T, h, len, m);
-    for (const [s, e] of runs(a0, a1, ops)) box(s, top, e - s, WALL_H);
+    for (const [s, e] of runs(a0, a1, ops)) box(s, top, e - s, H);
     for (const o of ops) {
       const w = o.c1 - o.c0, sill = o.sill, head = o.head;
       if (sill > 0) box(o.c0, top, w, sill);
-      box(o.c0, top + head, w, WALL_H - head);
+      box(o.c0, top + head, w, H - head);
       if (o.win) {
         if (horiz) addBox(g, o.c0, top + sill, fixed + T / 2 - 1, w, head - sill, 2, glassMat);
         else addBox(g, fixed + T / 2 - 1, top + sill, o.c0, 2, head - sill, w, glassMat);
@@ -766,7 +768,9 @@ function buildRoom(def) {
     outerWallMats.push(outerMat);
     def.outerMat = outerMat;
     def.paint = def.wall;
-    buildWalls(g, r, top, wallMat, def.level, outerMat, def.ext);
+    const H = def.double ? 2 * WALL_H : WALL_H;
+    buildWalls(g, r, top, wallMat, def.level, outerMat, def.ext, H);
+    if (def.double) addBox(dhRoofGroup, r.x0, top + H, r.z0, W, 20, D, roofMat);
     if (def.level === 1) addBox(roofGroup, r.x0, top + WALL_H, r.z0, W, 20, D, roofMat);
   } else if (def.rail) {
     const rail = matC('#3d4a5c', { rough: 0.5 }), h = 100, t = 8;
@@ -921,6 +925,7 @@ function applyLevel() {
   levels[0].visible = state.level !== 'first';
   levels[1].visible = state.level !== 'ground';
   roofGroup.visible = chkRoof.checked && state.level !== 'ground';
+  dhRoofGroup.visible = chkRoof.checked;
   if (typeof applyMeasures === 'function' && chkMeas) applyMeasures();
 }
 
