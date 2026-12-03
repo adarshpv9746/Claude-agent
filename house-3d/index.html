@@ -484,6 +484,87 @@ const FURN = {
 /* ============================================================
    5. Build rooms, stairs and lights
    ============================================================ */
+/* ---------- Interior doors ----------
+   Doors sit on the sheet at the positions of the plan's room connections.
+   axis 'h': a wall running east–west at sheet row `line`, spanning sheet columns a..b.
+   axis 'v': a wall running north–south at sheet column `line`, spanning sheet rows a..b.
+   Each door is 90 cm wide and 210 cm high, closed, with a lintel above it. */
+const DOOR_W = 90, DOOR_H = 210, DOOR_TOL = 25;
+const DOORS = [
+  // Ground floor
+  { level: 0, axis: 'h', line: 418, a: 240, b: 290 },   // master ↔ common toilet
+  { level: 0, axis: 'h', line: 540, a: 250, b: 300 },   // common toilet ↔ formal living
+  { level: 0, axis: 'v', line: 859, a: 300, b: 340 },   // dining ↔ family living
+  { level: 0, axis: 'v', line: 859, a: 480, b: 520 },   // foyer ↔ family living
+  { level: 0, axis: 'v', line: 859, a: 190, b: 230 },   // dining ↔ working kitchen
+  { level: 0, axis: 'h', line: 252, a: 1000, b: 1040 }, // working kitchen ↔ family living
+  { level: 0, axis: 'v', line: 859, a: 580, b: 620 },   // family living → courtyard
+  { level: 0, axis: 'v', line: 1178, a: 560, b: 600 },  // family living → patio
+  { level: 0, axis: 'v', line: 518, a: 660, b: 700 },   // formal living → sitout
+  // First floor
+  { level: 1, axis: 'h', line: 470, a: 240, b: 300 },   // master ↔ walk-in wardrobe
+  { level: 1, axis: 'h', line: 642, a: 230, b: 290 },   // walk-in ↔ attached toilet
+  { level: 1, axis: 'v', line: 490, a: 390, b: 430 },   // master ↔ landing
+  { level: 1, axis: 'v', line: 402, a: 540, b: 580 },   // walk-in ↔ passage (120)
+  { level: 1, axis: 'v', line: 872, a: 570, b: 600 },   // passage (120) ↔ guest bedroom
+  { level: 1, axis: 'v', line: 868, a: 385, b: 415 },   // landing ↔ passage (130)
+  { level: 1, axis: 'h', line: 562, a: 1000, b: 1050 }, // guest bedroom ↔ toilet (270)
+  { level: 1, axis: 'v', line: 977, a: 260, b: 300 },   // passage (130) → open terrace
+];
+const doorMat = matC('#b98b5e', { rough: 0.6 });
+const doorUsed = new Set();
+
+// Wall for one indoor room, split around its door openings.
+function buildWalls(g, r, top, mat, level) {
+  const open = { n: [], s: [], w: [], e: [] };
+  DOORS.forEach((d, i) => {
+    if (d.level !== level) return;
+    const along = d.axis === 'h' ? [(d.a - CX) * PX, (d.b - CX) * PX] : [(d.a - CY) * PX, (d.b - CY) * PX];
+    const line = d.axis === 'h' ? (d.line - CY) * PX : (d.line - CX) * PX;
+    const mid = (along[0] + along[1]) / 2;
+    const [lo, hi] = d.axis === 'h' ? [r.x0, r.x1] : [r.z0, r.z1];
+    if (mid < lo + DOOR_W / 2 || mid > hi - DOOR_W / 2) return;
+    const op = { c0: mid - DOOR_W / 2, c1: mid + DOOR_W / 2, i };
+    if (d.axis === 'h') {
+      if (Math.abs(line - r.z0) <= DOOR_TOL) open.n.push(op);
+      if (Math.abs(line - r.z1) <= DOOR_TOL) open.s.push(op);
+    } else {
+      if (Math.abs(line - r.x0) <= DOOR_TOL) open.w.push(op);
+      if (Math.abs(line - r.x1) <= DOOR_TOL) open.e.push(op);
+    }
+  });
+
+  const runs = (a0, a1, ops) => {
+    const out = []; let cur = a0;
+    for (const o of [...ops].sort((p, q) => p.c0 - q.c0)) {
+      if (o.c0 > cur) out.push([cur, o.c0]);
+      cur = Math.max(cur, o.c1);
+    }
+    if (cur < a1) out.push([cur, a1]);
+    return out;
+  };
+
+  // horiz: wall runs along x at z = fixed; otherwise along z at x = fixed
+  const edge = (ops, a0, a1, fixed, horiz) => {
+    const box = (u, y, len, h) => horiz
+      ? addBox(g, u, y, fixed, len, h, T, mat)
+      : addBox(g, fixed, y, u, T, h, len, mat);
+    for (const [s, e] of runs(a0, a1, ops)) box(s, top, e - s, WALL_H);
+    for (const o of ops) {
+      box(o.c0, top + DOOR_H, DOOR_W, WALL_H - DOOR_H);
+      if (!doorUsed.has(o.i)) {
+        doorUsed.add(o.i);
+        if (horiz) addBox(g, o.c0, top, fixed + T / 2 - 2, DOOR_W, DOOR_H, 4, doorMat);
+        else addBox(g, fixed + T / 2 - 2, top, o.c0, 4, DOOR_H, DOOR_W, doorMat);
+      }
+    }
+  };
+  edge(open.n, r.x0, r.x1, r.z0, true);
+  edge(open.s, r.x0, r.x1, r.z1 - T, true);
+  edge(open.w, r.z0, r.z1, r.x0, false);
+  edge(open.e, r.z0, r.z1, r.x1 - T, false);
+}
+
 function lightSpots(n, r, W, D) {
   const cx = r.x0 + W / 2, cz = r.z0 + D / 2;
   if (n <= 1) return [[cx, cz]];
@@ -522,10 +603,7 @@ function buildRoom(def) {
     const wallMat = new THREE.MeshStandardMaterial({ color: def.wall, roughness: 0.95 });
     wallMats.push(wallMat);
     def.wallMat = wallMat;
-    addBox(g, r.x0, top, r.z0, W, WALL_H, T, wallMat);
-    addBox(g, r.x0, top, r.z1 - T, W, WALL_H, T, wallMat);
-    addBox(g, r.x0, top, r.z0, T, WALL_H, D, wallMat);
-    addBox(g, r.x1 - T, top, r.z0, T, WALL_H, D, wallMat);
+    buildWalls(g, r, top, wallMat, def.level);
     if (def.level === 1) addBox(roofGroup, r.x0, top + WALL_H, r.z0, W, 20, D, roofMat);
   } else if (def.rail) {
     const rail = matC('#3d4a5c', { rough: 0.5 }), h = 100, t = 8;
