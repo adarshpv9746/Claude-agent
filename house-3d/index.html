@@ -98,6 +98,14 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
     <label class="chk"><input type="checkbox" id="chkNight"> Night mode</label>
     <h2>Wall colour (all rooms)</h2>
     <div class="row" id="allSwatches"></div>
+    <h2>TV</h2>
+    <div class="row">
+      <button type="button" id="tvDemo" class="on">Demo show</button>
+      <button type="button" id="tvLoad">Load video…</button>
+      <button type="button" id="tvPlay">Pause</button>
+    </div>
+    <input type="file" id="tvFile" accept="video/*" hidden>
+    <div class="stat" id="tvStat">Playing the demo show on every TV.</div>
     <div class="stat" id="stats"></div>
 
     <h2>Rooms</h2>
@@ -219,6 +227,52 @@ const TEX = {
 };
 const TEX_CM = { wood: 160, tile: 60, stone: 90, deck: 120, grass: 200 };
 
+/* ---------- Moving things and TV ----------
+   FANS spin, SWAYS (trees and bushes) lean gently from their base,
+   and TV screens show a shared canvas: a demo show, or a loaded video. */
+const FANS = [];
+const SWAYS = [];
+const TV_CANVAS = document.createElement('canvas');
+TV_CANVAS.width = 640; TV_CANVAS.height = 360;
+const TV_CTX = TV_CANVAS.getContext('2d');
+const TV_TEX = new THREE.CanvasTexture(TV_CANVAS);
+TV_TEX.colorSpace = THREE.SRGBColorSpace;
+const TV_MAT = new THREE.MeshBasicMaterial({ map: TV_TEX, side: THREE.DoubleSide, toneMapped: false });
+const tvVideo = document.createElement('video');
+tvVideo.loop = true; tvVideo.muted = true; tvVideo.playsInline = true;
+const TV_STATE = { source: 'demo', playing: true };
+function drawDemo(t) {
+  const g = TV_CTX, W = 640, H = 360;
+  const hue = (t * 20) % 360;
+  const grd = g.createLinearGradient(0, 0, W, H);
+  grd.addColorStop(0, `hsl(${hue}, 70%, 45%)`);
+  grd.addColorStop(1, `hsl(${(hue + 120) % 360}, 70%, 30%)`);
+  g.fillStyle = grd;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.beginPath();
+  g.arc(W / 2 + Math.cos(t * 0.9) * 200, H / 2 + Math.sin(t * 1.7) * 100, 26, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.font = '600 28px system-ui, sans-serif';
+  g.fillText('Proposed Residence · Malikadavu', 20, 44);
+  g.font = '600 22px system-ui, sans-serif';
+  g.fillText(new Date().toLocaleTimeString(), W - 150, 44);
+  g.fillStyle = 'rgba(0,0,0,0.45)';
+  g.fillRect(0, H - 46, W, 46);
+  g.fillStyle = '#fff';
+  g.font = '500 22px system-ui, sans-serif';
+  g.fillText('Now showing: demo programme', W - ((t * 80) % (W + 600)), H - 14);
+}
+function drawTV(demoT) {
+  if (TV_STATE.source === 'video' && tvVideo.readyState >= 2) {
+    TV_CTX.drawImage(tvVideo, 0, 0, TV_CANVAS.width, TV_CANVAS.height);
+  } else {
+    drawDemo(demoT);
+  }
+  TV_TEX.needsUpdate = true;
+}
+
 /* ============================================================
    3. Scene
    ============================================================ */
@@ -278,7 +332,22 @@ function addBox(parent, x, y, z, w, h, d, material) {
 
 /* Kit: places primitives in absolute cm, relative to a room's corner. */
 function makeKit(parent, x0, y0, z0, W, D) {
-  const k = { W, D };
+  const k = { W, D, x0, y0, z0, parent };
+  // A flat screen (TV), visible from both sides
+  k.screen = (x, y, z, w, h) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), TV_MAT);
+    m.position.set(x0 + x + w / 2, y0 + y + h / 2, z0 + z);
+    parent.add(m); return m;
+  };
+  // A pivot that sways gently: children are placed relative to (x, z)
+  k.sway = (x, z) => {
+    const grp = new THREE.Group();
+    grp.position.set(x0 + x, y0, z0 + z);
+    grp.userData.phase = Math.random() * Math.PI * 2;
+    parent.add(grp);
+    SWAYS.push(grp);
+    return makeKit(grp, 0, 0, 0, W, D);
+  };
   k.box = (x, y, z, w, h, d, c, o) => {
     const m = new THREE.Mesh(BOX, matC(c, o));
     m.scale.set(w, h, d);
@@ -300,7 +369,7 @@ function makeKit(parent, x0, y0, z0, W, D) {
     m.castShadow = true;
     parent.add(m); return m;
   };
-  return k;
+  return k;  // (k.sway and k.screen are defined above)
 }
 
 /* ============================================================
@@ -337,9 +406,25 @@ const P = {
     k.box(x, 48, bz, 42, 44, 4, c);
   },
   wardrobe(k, x, z, w, d, h, c = '#a58362') { k.box(x, 0, z, w, h, d, c); },
+  // Ceiling fan: a rod and three blades that spin about the vertical axis
+  fan(k, x, z) {
+    const g = new THREE.Group();
+    g.position.set(k.x0 + x, k.y0 + 245, k.z0 + z);
+    k.parent.add(g);
+    FANS.push(g);
+    const f = makeKit(g, 0, 0, 0, k.W, k.D);
+    f.box(-1, 0, -1, 2, 25, 2, '#555');
+    f.cyl(0, 0, 0, 6, 4, '#444');
+    for (const a of [0, 2.094, 4.189]) {
+      const b = f.box(-30, 0, -6, 60, 1.5, 12, '#e8dccb', { rough: 0.6 });
+      b.position.set(Math.cos(a) * 30, 0, -Math.sin(a) * 30);
+      b.rotation.y = a;
+    }
+  },
   tvUnit(k, x, z, w) {
     k.box(x, 0, z, w, 46, 40, '#5b4636');
     k.box(x + w * 0.15, 62, z + 18, w * 0.7, 70, 4, '#0b0b0d', { rough: 0.3 });
+    k.screen(x + w * 0.15, 62, z + 23, w * 0.7, 70);
   },
   rug(k, x, z, w, d, c) { k.box(x, 0.6, z, w, 0.8, d, c, { rough: 1 }); },
   lamp(k, x, z) { k.cyl(x, 0, z, 1.2, 150, '#2a2a2a'); k.cyl(x, 140, z, 16, 26, '#f1e7d0'); },
@@ -348,8 +433,17 @@ const P = {
     k.ball(x, r * 1.5 + r * 0.9, z, r * 1.1, '#3f7d46');
     k.ball(x + r * 0.4, r * 1.5 + r * 0.2, z - r * 0.3, r * 0.7, '#5a9a52');
   },
-  tree(k, x, z) { k.cyl(x, 0, z, 4, 70, '#6b4a2e'); k.ball(x, 95, z, 34, '#3e7d45'); k.ball(x - 14, 120, z + 10, 24, '#4f8f4e'); },
-  bush(k, x, z, r = 22) { k.ball(x, r * 0.8, z, r, '#4d8b4a'); k.ball(x + r * 0.7, r * 0.6, z - r * 0.3, r * 0.7, '#6fa35a'); },
+  tree(k, x, z) {
+    const s = k.sway(x, z);
+    s.cyl(0, 0, 0, 4, 70, '#6b4a2e');
+    s.ball(0, 95, 0, 34, '#3e7d45');
+    s.ball(-14, 120, 10, 24, '#4f8f4e');
+  },
+  bush(k, x, z, r = 22) {
+    const s = k.sway(x, z);
+    s.ball(0, r * 0.8, 0, r, '#4d8b4a');
+    s.ball(r * 0.7, r * 0.6, -r * 0.3, r * 0.7, '#6fa35a');
+  },
   toilet(k, x, z) {
     k.box(x, 0, z + 12, 38, 40, 38, '#f8f8f5');
     k.box(x, 40, z, 38, 44, 12, '#f8f8f5');
@@ -391,6 +485,7 @@ const masterSuite = (k, wardrobeW) => {
   P.rug(k, W / 2 - 120, D / 2 + 20, 240, 170, '#cbbda0');
   P.sofa(k, 20, D - 110, 80, 90, '#8fa38a', 1);
   P.plant(k, W - 35, D - 35, 16);
+  P.fan(k, W / 2 + 60, D / 2 - 40);
 };
 
 const FURN = {
@@ -407,6 +502,7 @@ const FURN = {
     P.table(k, W * 0.25 + 40, D - 240, 130, 70, 40, '#5b4636');
     P.rug(k, W * 0.25 - 20, D - 225, 290, 200, '#d7c4a4');
     P.lamp(k, W - 35, 35);
+    P.fan(k, W * 0.5, D * 0.5);
     P.plant(k, 25, D - 30, 16);
   },
   foyer(k) {
@@ -427,6 +523,7 @@ const FURN = {
     k.box(W - 62, 0, 20, 60, 85, 170, '#7c5f45');
     k.box(2, 0.4, 133, 84, 0.6, D - 133, '#7fd3e6', { rough: 0.1 });   // water feature
     P.plant(k, 20, 20, 16);
+    P.fan(k, W * 0.2, D * 0.5);
   },
   wkitchen(k) {
     const { W, D } = k;
@@ -448,6 +545,7 @@ const FURN = {
     P.rug(k, 130, D - 330, 300, 220, '#d9ccb5');
     P.tvUnit(k, 150, D - 44, 200);
     P.plant(k, W - 35, 40, 18);
+    P.fan(k, W * 0.6, D * 0.45);
   },
   patio(k) { P.lounger(k, 18, 60, 60, 180); P.lounger(k, 18, 260, 60, 180); P.plant(k, 85, 25, 14); P.plant(k, 85, k.D - 25, 14); },
   sitout(k) {
@@ -489,6 +587,7 @@ const FURN = {
     P.table(k, 20, D - 100, 130, 60, 76, '#c8b49b');
     P.chair(k, 60, D - 165, 1, '#c8b49b');
     P.plant(k, 30, 40, 16);
+    P.fan(k, W / 2, D / 2);
   },
   balcony(k) {
     const { W, D } = k;
@@ -1014,7 +1113,48 @@ resize();
 
 applyLevel();
 setView('iso');
+// TV controls
+const tvBtns = { demo: $('tvDemo'), play: $('tvPlay') };
+function setTvUi() {
+  tvBtns.demo.classList.toggle('on', TV_STATE.source === 'demo');
+  tvBtns.play.textContent = TV_STATE.playing ? 'Pause' : 'Play';
+}
+$('tvDemo').onclick = () => {
+  TV_STATE.source = 'demo';
+  tvVideo.pause();
+  $('tvStat').textContent = 'Playing the demo show on every TV.';
+  setTvUi();
+};
+$('tvLoad').onclick = () => $('tvFile').click();
+$('tvFile').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  tvVideo.src = URL.createObjectURL(f);
+  TV_STATE.source = 'video';
+  TV_STATE.playing = true;
+  tvVideo.play().catch(() => {});
+  $('tvStat').textContent = `Playing ${f.name} on every TV.`;
+  setTvUi();
+};
+$('tvPlay').onclick = () => {
+  TV_STATE.playing = !TV_STATE.playing;
+  if (TV_STATE.source === 'video') TV_STATE.playing ? tvVideo.play().catch(() => {}) : tvVideo.pause();
+  setTvUi();
+};
+
+// Animation: fans spin, trees and bushes sway, the TV refreshes about 15 times a second
+let lastNow = performance.now() / 1000, demoT = 0, lastTV = 0;
 renderer.setAnimationLoop(() => {
+  const now = performance.now() / 1000, dt = Math.min(0.1, now - lastNow);
+  lastNow = now;
+  if (TV_STATE.playing) demoT += dt;
+  for (const f of FANS) f.rotation.y += dt * 8;
+  for (const s of SWAYS) {
+    s.rotation.z = Math.sin(now * 0.9 + s.userData.phase) * 0.025;
+    s.rotation.x = Math.cos(now * 0.7 + s.userData.phase) * 0.015;
+  }
+  if (now - lastTV > 0.066) { lastTV = now; drawTV(demoT); }
+
   if (goalPos) {
     camera.position.lerp(goalPos, 0.08);
     controls.target.lerp(goalTgt, 0.08);
