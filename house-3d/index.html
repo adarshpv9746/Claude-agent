@@ -80,8 +80,11 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
     <label class="chk"><input type="checkbox" id="chkLights" checked> Lights on (all rooms)</label>
     <label class="chk"><input type="checkbox" id="chkFurn" checked> Furniture (all rooms)</label>
     <label class="chk"><input type="checkbox" id="chkRoof"> Roof</label>
-    <label class="chk"><input type="checkbox" id="chkGlass"> Transparent walls</label>
+    <label class="chk"><input type="checkbox" id="chkGlass"> Transparent walls (all)</label>
+    <label class="chk"><input type="checkbox" id="chkOuterGlass"> Glass outer walls</label>
     <label class="chk"><input type="checkbox" id="chkNight"> Night mode</label>
+    <h2>Wall colour (all rooms)</h2>
+    <div class="row" id="allSwatches"></div>
     <div class="stat" id="stats"></div>
 
     <h2>Rooms</h2>
@@ -247,7 +250,8 @@ world.add(roofGroup);
 const sharedGroup = new THREE.Group();
 world.add(sharedGroup);
 
-const wallMats = [];
+const wallMats = [];        // interior-facing wall paint
+const outerWallMats = [];   // exterior wall paint (glazed by "Glass outer walls")
 const POINTS = [];
 
 function addBox(parent, x, y, z, w, h, d, material) {
@@ -515,7 +519,7 @@ const doorMat = matC('#b98b5e', { rough: 0.6 });
 const doorUsed = new Set();
 
 // Wall for one indoor room, split around its door openings.
-function buildWalls(g, r, top, mat, level) {
+function buildWalls(g, r, top, mat, level, outerMat, ext) {
   const open = { n: [], s: [], w: [], e: [] };
   DOORS.forEach((d, i) => {
     if (d.level !== level) return;
@@ -545,10 +549,10 @@ function buildWalls(g, r, top, mat, level) {
   };
 
   // horiz: wall runs along x at z = fixed; otherwise along z at x = fixed
-  const edge = (ops, a0, a1, fixed, horiz) => {
+  const edge = (ops, a0, a1, fixed, horiz, m) => {
     const box = (u, y, len, h) => horiz
-      ? addBox(g, u, y, fixed, len, h, T, mat)
-      : addBox(g, fixed, y, u, T, h, len, mat);
+      ? addBox(g, u, y, fixed, len, h, T, m)
+      : addBox(g, fixed, y, u, T, h, len, m);
     for (const [s, e] of runs(a0, a1, ops)) box(s, top, e - s, WALL_H);
     for (const o of ops) {
       box(o.c0, top + DOOR_H, DOOR_W, WALL_H - DOOR_H);
@@ -559,10 +563,11 @@ function buildWalls(g, r, top, mat, level) {
       }
     }
   };
-  edge(open.n, r.x0, r.x1, r.z0, true);
-  edge(open.s, r.x0, r.x1, r.z1 - T, true);
-  edge(open.w, r.z0, r.z1, r.x0, false);
-  edge(open.e, r.z0, r.z1, r.x1 - T, false);
+  // Exterior edges use the outer-wall material, so they can be glazed separately
+  edge(open.n, r.x0, r.x1, r.z0, true, ext.n ? outerMat : mat);
+  edge(open.s, r.x0, r.x1, r.z1 - T, true, ext.s ? outerMat : mat);
+  edge(open.w, r.z0, r.z1, r.x0, false, ext.w ? outerMat : mat);
+  edge(open.e, r.z0, r.z1, r.x1 - T, false, ext.e ? outerMat : mat);
 }
 
 function lightSpots(n, r, W, D) {
@@ -603,7 +608,11 @@ function buildRoom(def) {
     const wallMat = new THREE.MeshStandardMaterial({ color: def.wall, roughness: 0.95 });
     wallMats.push(wallMat);
     def.wallMat = wallMat;
-    buildWalls(g, r, top, wallMat, def.level);
+    const outerMat = new THREE.MeshStandardMaterial({ color: def.wall, roughness: 0.95 });
+    outerWallMats.push(outerMat);
+    def.outerMat = outerMat;
+    def.paint = def.wall;
+    buildWalls(g, r, top, wallMat, def.level, outerMat, def.ext);
     if (def.level === 1) addBox(roofGroup, r.x0, top + WALL_H, r.z0, W, 20, D, roofMat);
   } else if (def.rail) {
     const rail = matC('#3d4a5c', { rough: 0.5 }), h = 100, t = 8;
@@ -655,6 +664,29 @@ function buildStairs() {
   for (let i = 0; i < N; i++) addBox(sharedGroup, x0 + i * run, 0, z0, run, (i + 1) * rise, w, stepMat);
 }
 
+// Mark which walls of each enclosed room face outdoors (no other enclosed room on the same floor shares that edge)
+function computeExterior() {
+  const rects = ROOMS.filter(d => d.kind === 'indoor').map(d => [d, R(d.rect)]);
+  for (const [a, ra] of rects) {
+    const ext = { n: true, s: true, w: true, e: true };
+    for (const [b, rb] of rects) {
+      if (a === b || a.level !== b.level) continue;
+      const xOver = Math.min(ra.x1, rb.x1) - Math.max(ra.x0, rb.x0);
+      const zOver = Math.min(ra.z1, rb.z1) - Math.max(ra.z0, rb.z0);
+      if (xOver > 60) {
+        if (Math.abs(ra.z0 - rb.z1) <= 25) ext.n = false;
+        if (Math.abs(ra.z1 - rb.z0) <= 25) ext.s = false;
+      }
+      if (zOver > 60) {
+        if (Math.abs(ra.x0 - rb.x1) <= 25) ext.w = false;
+        if (Math.abs(ra.x1 - rb.x0) <= 25) ext.e = false;
+      }
+    }
+    a.ext = ext;
+  }
+}
+computeExterior();
+
 buildStairs();
 ROOMS.forEach(buildRoom);
 
@@ -663,7 +695,7 @@ ROOMS.forEach(buildRoom);
    ============================================================ */
 const $ = id => document.getElementById(id);
 const state = { level: 'both', selected: null };
-const chkRoof = $('chkRoof'), chkGlass = $('chkGlass'), chkNight = $('chkNight');
+const chkRoof = $('chkRoof'), chkGlass = $('chkGlass'), chkNight = $('chkNight'), chkOuterGlass = $('chkOuterGlass');
 const chkLights = $('chkLights'), chkFurn = $('chkFurn');
 const selCard = $('selCard'), selLight = $('selLight'), selFurn = $('selFurn');
 
@@ -686,9 +718,25 @@ function applyNight() {
   for (const L of POINTS) L.intensity = L.userData.base * (n ? 2.2 : 1);
 }
 
+const GLASS_TINT = '#bfe6f0';
+// Paint one room's walls (interior and exterior) and remember the colour
+function paintRoom(d, hex) {
+  d.paint = hex;
+  d.wallMat.color.set(hex);
+  if (!chkOuterGlass.checked) d.outerMat.color.set(hex);
+  d.wallMat.needsUpdate = true;
+  d.outerMat.needsUpdate = true;
+}
 function applyGlass() {
-  const on = chkGlass.checked;
-  for (const m of wallMats) { m.transparent = on; m.opacity = on ? 0.3 : 1; m.depthWrite = !on; m.needsUpdate = true; }
+  const all = chkGlass.checked, outer = chkOuterGlass.checked;
+  for (const m of wallMats) { m.transparent = all; m.opacity = all ? 0.3 : 1; m.depthWrite = !all; m.needsUpdate = true; }
+  for (const d of ROOMS) {
+    if (!d.outerMat) continue;
+    const m = d.outerMat, glass = all || outer;
+    m.transparent = glass; m.opacity = glass ? 0.3 : 1; m.depthWrite = !glass;
+    m.color.set(outer ? GLASS_TINT : d.paint);
+    m.needsUpdate = true;
+  }
 }
 
 // Room list
@@ -719,14 +767,28 @@ for (const [c, n] of PAINTS) {
   b.onclick = () => {
     const d = state.selected;
     if (!d || !d.wallMat) return;
-    d.wallMat.color.set(c);
-    d.wallMat.needsUpdate = true;
+    paintRoom(d, c);
     markSwatch(c);
   };
   swEl.appendChild(b);
 }
 function markSwatch(c) {
   [...swEl.children].forEach((b, i) => b.classList.toggle('on', PAINTS[i][0] === c));
+}
+
+// Wall colour for every enclosed room at once
+const allEl = $('allSwatches');
+for (const [c, n] of PAINTS) {
+  const b = document.createElement('button');
+  b.className = 'sw';
+  b.style.background = c;
+  b.title = n;
+  b.setAttribute('aria-label', `Paint all walls ${n}`);
+  b.onclick = () => {
+    ROOMS.forEach(d => { if (d.wallMat) paintRoom(d, c); });
+    if (state.selected) markSwatch(c);
+  };
+  allEl.appendChild(b);
 }
 
 function select(def, focus = false) {
@@ -749,6 +811,7 @@ chkLights.onchange = () => { ROOMS.forEach(d => { d.lightsG.visible = chkLights.
 chkFurn.onchange = () => { ROOMS.forEach(d => { d.furn.visible = chkFurn.checked; }); if (state.selected) selFurn.checked = chkFurn.checked; };
 chkRoof.onchange = applyLevel;
 chkGlass.onchange = applyGlass;
+chkOuterGlass.onchange = applyGlass;
 chkNight.onchange = applyNight;
 
 document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => {
