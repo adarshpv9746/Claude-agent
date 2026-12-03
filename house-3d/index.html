@@ -148,7 +148,7 @@ const ROOMS = [
   { id:'g-sitout', name:'Sitout', size:'260 × 200 cm', level:0, kind:'outdoor', rect:[518,630,705,780], floor:'deck', lights:1, furnish:'sitout' },
   { id:'g-court', name:'Courtyard (Prayer)', size:'open garden', level:0, kind:'outdoor', rect:[705,530,858,760], floor:'grass', lights:1, furnish:'courtG' },
   { id:'g-patio', name:'Patio', size:'170 × 530 cm', level:0, kind:'outdoor', rect:[1178,380,1290,750], floor:'deck', lights:2, furnish:'patio' },
-  { id:'g-porch', name:'Porch & Parking', size:'320 × 550 cm', level:0, kind:'outdoor', rect:[858,760,1228,985], floor:'stone', lights:1, furnish:'porch' },
+  { id:'g-porch', name:'Porch & Parking', size:'320 × 550 cm', level:0, kind:'outdoor', rect:[-30,380,200,773], floor:'stone', lights:1, furnish:'porch' },
 
   // ---------- First floor ----------
   { id:'f-master', name:'Master Bedroom', size:'420 × 360 cm', level:1, kind:'indoor', rect:[175,160,483,465], wall:'#c9d9c5', floor:'wood', lights:2, furnish:'masterF' },
@@ -369,6 +369,12 @@ const P = {
   upper(k, x, z, w, d) { k.box(x, 150, z, w, 70, d, '#f6f3ee'); },
   stool(k, x, z) { k.cyl(x, 0, z, 2.5, 70, '#444'); k.cyl(x, 70, z, 13, 4, '#7a5c3f'); },
   lounger(k, x, z, w, l) { k.box(x, 0, z, w, 26, l * 0.55, '#e8dcc6'); k.box(x, 26, z + l * 0.55, w, 12, l * 0.45, '#e8dcc6'); },
+  // Car lying north–south (length along z), for a porch beside the house
+  carZ(k, x, z) {
+    k.box(x, 22, z, 150, 42, 330, '#c8102e', { rough: 0.4 });
+    k.box(x + 14, 62, z + 70, 122, 40, 170, '#9db7c6', { rough: 0.2 });
+    for (const [wx, wz] of [[-6, 40], [-6, 240], [144, 40], [144, 240]]) k.box(x + wx, 0, z + wz, 10, 22, 50, '#111', { rough: 0.9 });
+  },
   car(k, x, z) {
     k.box(x, 22, z, 330, 42, 150, '#c8102e', { rough: 0.4 });
     k.box(x + 70, 62, z + 14, 170, 40, 122, '#9db7c6', { rough: 0.2 });
@@ -455,7 +461,7 @@ const FURN = {
     P.tree(k, 40, 40); P.tree(k, 170, 60);
     P.bush(k, 40, k.D - 40, 24); P.bush(k, 170, k.D - 30, 24);
   },
-  porch(k) { P.car(k, k.W / 2 - 165, k.D / 2 - 75); P.plant(k, 30, 30, 18); },
+  porch(k) { P.carZ(k, k.W / 2 - 75, k.D / 2 - 165); P.plant(k, 25, k.D - 30, 18); },
   landing(k) { P.plant(k, 40, 50, 18); P.table(k, k.W * 0.6, 30, 80, 40, 45); },
   pass1(k) {
     P.table(k, k.W * 0.5, 4, 120, 34, 80, '#5b4636');
