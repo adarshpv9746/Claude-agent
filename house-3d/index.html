@@ -177,7 +177,7 @@ const ROOMS = [
   { id:'f-terrace', name:'Open Terrace', size:'open to sky', level:1, kind:'outdoor', rect:[977,165,1330,420], floor:'deck', rail:true, lights:1, furnish:'terrace' },
   { id:'f-toilet2', name:'Toilet (270 × 170)', size:'270 × 170 cm', level:1, kind:'indoor', rect:[975,430,1190,560], wall:'#cfe3ea', floor:'tile', lights:1, furnish:'toiletF2' },
   { id:'f-guest', name:'Guest Bedroom', size:'420 × 360 cm', level:1, kind:'indoor', rect:[880,565,1190,845], wall:'#b7cde0', floor:'wood', lights:2, furnish:'guest' },
-  { id:'f-balcony', name:'Balcony', size:'260 × 200 cm', level:1, kind:'outdoor', rect:[497,712,690,888], floor:'deck', rail:true, lights:1, furnish:'balcony' },
+  { id:'f-balcony', name:'Balcony (over sitout)', size:'260 × 200 cm', level:1, kind:'outdoor', rect:[497,630,705,888], floor:'deck', enclose:true, lights:1, furnish:'balcony' },
   { id:'f-obalcony', name:'Open Terrace Balcony', size:'open to sky', level:1, kind:'outdoor', rect:[165,800,490,890], floor:'deck', rail:true, lights:1, furnish:'obalcony' },
 ];
 const BY_ID = Object.fromEntries(ROOMS.map(d => [d.id, d]));
@@ -808,7 +808,7 @@ const PEOPLE = {
   'f-pass1': [{ p: 'stand', x: 150, z: 60, yaw: 0 }],
   'f-landing': [{ p: 'stand', x: 200, z: 50, yaw: 0 }],
   'f-terrace': [{ p: 'lie', x: 70, z: 230, y: 45, yaw: 0 }],
-  'f-balcony': [{ p: 'sit', x: 81, z: 123, yaw: 0 }, { p: 'sit', x: 191, z: 123, yaw: 0 }],
+  'f-balcony': [{ p: 'sit', x: 91, z: 180, yaw: 0 }, { p: 'sit', x: 201, z: 180, yaw: 0 }],
   'f-obalcony': [{ p: 'stand', x: 200, z: 110, yaw: 0 }],
   'f-guest': [{ p: 'lie', x: 217, z: 200, y: 62, yaw: 0 }, { p: 'sit', x: 217, z: 225, y: 0, yaw: 0, S: 52 }, { p: 'sit', x: 81, z: 247, yaw: 0 }],
 };
@@ -827,6 +827,56 @@ function buildPeople(def, r, top, W, D) {
   }
 }
 chkPeople.onchange = () => ROOMS.forEach(d => { if (d.people) d.people.visible = chkPeople.checked; });
+
+// ---------- Front elevation details ----------
+const STEEL_MAT = matC('#3d4a5c', { rough: 0.5 });
+const GLASS_FRAME_MAT = matC('#9fd3e6', { rough: 0.1, opacity: 0.35 });
+const PLANTER_MAT = matC('#8a6a4f', { rough: 0.9 });
+// Glazed first-floor volume: solid back and sides, glass front with steel mullions, solid roof
+function buildEnclosure(g, r, top) {
+  const W = r.x1 - r.x0, D = r.z1 - r.z0, H = WALL_H, sill = 40, band = 20, t = T;
+  const wallM = matC('#f3eee4', { rough: 0.95 });
+  addBox(g, r.x0, top, r.z0, W, H, t, wallM);              // back, toward the house
+  addBox(g, r.x0, top, r.z0, t, H, D, wallM);              // west side
+  addBox(g, r.x1 - t, top, r.z0, t, H, D, wallM);          // east side
+  addBox(g, r.x0 + t, top, r.z1 - t, W - 2 * t, sill, t, wallM);       // low front sill
+  addBox(g, r.x0, top + H - band, r.z1 - t, W, band, t, wallM);        // front fascia
+  addBox(g, r.x0 + t, top + sill, r.z1 - 3, W - 2 * t, H - sill - band, 2, GLASS_FRAME_MAT);
+  for (let x = r.x0 + t; x <= r.x1 - t; x += 100) addBox(g, Math.min(x, r.x1 - 6), top + sill, r.z1 - 6, 6, H - sill - band, 6, STEEL_MAT);
+  addBox(g, r.x0, top + H, r.z0, W, 20, D, roofMat);       // roof slab
+}
+
+// Steel frames and planting on the front of the house
+function buildFrontDetails() {
+  const sit = R(BY_ID['g-sitout'].rect), bal = R(BY_ID['f-balcony'].rect);
+  // Posts holding the glazed volume over the sitout (the entrance is covered by its floor)
+  for (const [x, z] of [[sit.x0 + 6, sit.z0 + 6], [sit.x1 - 14, sit.z0 + 6], [sit.x0 + 6, sit.z1 - 14], [sit.x1 - 14, sit.z1 - 14]])
+    addBox(levels[0], x, 0, z, 8, FLOOR1 - 20, 8, STEEL_MAT);
+
+  // Rooftop pergola: steel frame with a glass canopy over the back half, planters along the front
+  const t = R(BY_ID['f-terrace'].rect), PH = 260;
+  const TW = t.x1 - t.x0, TD = t.z1 - t.z0;
+  for (const [x, z] of [[t.x0, t.z0], [t.x1 - 8, t.z0], [t.x0, t.z1 - 8], [t.x1 - 8, t.z1 - 8]])
+    addBox(levels[1], x, FLOOR1, z, 8, PH, 8, STEEL_MAT);
+  for (let z = t.z0; z <= t.z1 - 6; z += 120) addBox(levels[1], t.x0, FLOOR1 + PH, z, TW, 6, 8, STEEL_MAT);
+  for (let x = t.x0; x <= t.x1 - 6; x += 120) addBox(levels[1], x, FLOOR1 + PH, t.z0, 8, 6, TD, STEEL_MAT);
+  addBox(levels[1], t.x0 + 4, FLOOR1 + PH + 6, t.z0 + 4, TW - 8, 2, TD / 2 - 8, GLASS_FRAME_MAT);
+  const tk = makeKit(levels[1], t.x0, FLOOR1, t.z0, TW, TD);
+  const pk = makeKit(levels[1], t.x0, FLOOR1 + 40, t.z0, TW, TD);
+  for (let x = 40; x < TW - 40; x += 110) {
+    addBox(levels[1], t.x0 + x, FLOOR1, t.z1 - 40, 70, 40, 40, PLANTER_MAT);     // front planters
+    P.bush(pk, x + 35, TD - 20, 24);
+  }
+  P.bush(pk, 40, TD / 2 - 60, 26); P.bush(pk, TW - 60, TD / 2 - 60, 26);       // under the glass canopy
+  P.bush(pk, TW / 2, 60, 22);
+
+  // Steel car pergola over the porch and parking
+  const p = R(BY_ID['g-porch'].rect), PP = 250;
+  for (const [x, z] of [[p.x0, p.z0], [p.x1 - 8, p.z0], [p.x0, p.z1 - 8], [p.x1 - 8, p.z1 - 8]])
+    addBox(levels[0], x, 0, z, 8, PP, 8, STEEL_MAT);
+  for (let z = p.z0; z <= p.z1 - 6; z += 110) addBox(levels[0], p.x0, PP, z, p.x1 - p.x0, 6, 8, STEEL_MAT);
+  for (let x = p.x0; x <= p.x1 - 4; x += 45) addBox(levels[0], x, PP + 6, p.z0, 4, 4, p.z1 - p.z0, STEEL_MAT);
+}
 
 function buildRoom(def) {
   const r = R(def.rect);
@@ -871,6 +921,8 @@ function buildRoom(def) {
     addBox(g, r.x0, top, r.z0, t, h, D, rail);
     addBox(g, r.x1 - t, top, r.z0, t, h, D, rail);
   }
+
+  if (def.enclose) buildEnclosure(g, r, top);
 
   // Highlight (shown when the room is selected)
   const hl = new THREE.Mesh(new THREE.PlaneGeometry(W, D),
@@ -999,6 +1051,7 @@ function buildMeasures(def) {
 
 buildStairs();
 ROOMS.forEach(buildRoom);
+buildFrontDetails();
 
 /* ============================================================
    6. UI and interaction
