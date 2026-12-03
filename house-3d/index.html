@@ -42,6 +42,9 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
 [hidden]{display:none!important}
 #measures{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .dim{position:absolute;left:0;top:0;will-change:transform;background:none;border:0;padding:0;color:var(--ink);opacity:.8;text-shadow:0 0 3px var(--bg),0 0 2px var(--bg);font:600 12px/1.2 system-ui,-apple-system,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.guide{position:absolute;left:0;top:0;max-width:260px;background:var(--chip);color:var(--ink);border-radius:10px;padding:8px 10px;box-shadow:0 4px 14px rgba(0,0,0,.18);font:12px/1.4 system-ui,-apple-system,sans-serif;pointer-events:none;will-change:transform}
+.guide b{display:block;font-size:13px;margin-bottom:2px}
+.guide .gd{opacity:.85;margin-top:3px}
 #selCard{background:var(--chip);border-radius:10px;padding:12px;margin-top:8px}
 @media (max-width:760px){
   #wrap{grid-template-columns:minmax(0,1fr);grid-template-rows:58vh auto;height:auto;min-height:100vh}
@@ -59,7 +62,7 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
 </head>
 <body>
 <div id="wrap">
-  <div id="view"><div id="hint">Drag to orbit · scroll or pinch to zoom · click a room to select it</div><div id="measures"></div></div>
+  <div id="view"><div id="hint">Drag to orbit · scroll or pinch to zoom · click a room to select it</div><div id="measures"></div><div id="guideBubble" class="guide" hidden></div></div>
   <aside id="panel">
     <h1>Proposed Residence · 3D</h1>
     <div class="sub">Malikadavu · ground 131 m² · first 118 m² · built from the floor plans (1 : 100)</div>
@@ -85,10 +88,14 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
     <input type="checkbox" id="chkGlass" hidden>
     <input type="checkbox" id="chkOuterGlass" hidden>
     <input type="checkbox" id="chkMeas" hidden>
+    <input type="checkbox" id="chkGuide" checked hidden>
+    <input type="checkbox" id="chkVoice" hidden>
     <div class="row" style="margin:6px 0">
       <button type="button" class="tog" data-toggle="chkGlass">Transparent walls</button>
       <button type="button" class="tog" data-toggle="chkOuterGlass">Glass outer walls</button>
       <button type="button" class="tog" data-toggle="chkMeas">Measurements</button>
+      <button type="button" class="tog on" data-toggle="chkGuide">Guide walks to rooms</button>
+      <button type="button" class="tog" data-toggle="chkVoice">Guide speaks</button>
     </div>
     <div class="stat" id="measTotals" hidden>Ground 131 m² (1410 sq ft) · First 118 m² (1270 sq ft) · Total 249 m² (2680 sq ft) · dimensions in cm, as printed on the plans</div>
     <div class="row" id="measScope" hidden style="margin:6px 0">
@@ -958,7 +965,7 @@ for (const lvl of [0, 1]) {
     const b = document.createElement('button');
     b.textContent = d.name;
     b.dataset.id = d.id;
-    b.onclick = () => select(d, true);
+    b.onclick = () => { select(d, true); guideGo(d.id); };
     listEl.appendChild(b);
   }
 }
@@ -1104,6 +1111,180 @@ function frameRoom(def) {
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 $('focusBtn').onclick = () => state.selected && frameRoom(state.selected);
 
+// ---------- Guide: walks to a room you click, then explains its size ----------
+const FLOOR_NAME = { wood: 'wooden', tile: 'tiled', stone: 'stone', deck: 'timber deck', grass: 'grass' };
+const roomCenter = r => { const q = R(r.rect); return { x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2 }; };
+// Door centres in cm, and which rooms each door touches (same test as the wall cut-outs)
+const DOOR_PTS = DOORS.map(d => {
+  const mid = (d.a + d.b) / 2;
+  const at = d.axis === 'h' ? { x: (mid - CX) * PX, z: (d.line - CY) * PX } : { x: (d.line - CX) * PX, z: (mid - CY) * PX };
+  return { d, at };
+});
+const doorTouches = (r, { d, at }) => {
+  if (r.level !== d.level) return false;
+  const q = R(r.rect), t = DOOR_TOL;
+  if (d.axis === 'h') return (Math.abs(at.z - q.z0) <= t || Math.abs(at.z - q.z1) <= t) && at.x >= q.x0 - t && at.x <= q.x1 + t;
+  return (Math.abs(at.x - q.x0) <= t || Math.abs(at.x - q.x1) <= t) && at.z >= q.z0 - t && at.z <= q.z1 + t;
+};
+const ADJ = new Map(ROOMS.map(r => [r.id, []]));
+for (const dp of DOOR_PTS) {
+  const touching = ROOMS.filter(r => doorTouches(r, dp));
+  for (const a of touching) for (const b of touching) if (a !== b) ADJ.get(a.id).push({ id: b.id, at: dp.at });
+}
+function routeRooms(a, b) {
+  const prev = new Map([[a, null]]), q = [a];
+  while (q.length) {
+    const cur = q.shift();
+    if (cur === b) break;
+    for (const e of ADJ.get(cur)) if (!prev.has(e.id)) { prev.set(e.id, { from: cur, at: e.at }); q.push(e.id); }
+  }
+  if (!prev.has(b)) return null;
+  const steps = []; let c = b;
+  while (prev.get(c)) { const p = prev.get(c); steps.unshift({ id: c, at: p.at }); c = p.from; }
+  return steps;
+}
+// Points (cm, y = height) to walk from startPt to the centre of room toId, on the same floor
+function pathBetween(startPt, fromId, toId) {
+  const steps = routeRooms(fromId, toId);
+  if (!steps) return null;
+  const y = BY_ID[fromId].level ? FLOOR1 : 0;
+  const pts = [startPt];
+  for (const s of steps) {
+    pts.push({ x: s.at.x, y, z: s.at.z });
+    const c = roomCenter(BY_ID[s.id]); pts.push({ x: c.x, y, z: c.z });
+  }
+  if (!steps.length) { const c = roomCenter(BY_ID[toId]); pts.push({ x: c.x, y, z: c.z }); }
+  return pts;
+}
+// Stairs are in the stair hall (ground) and landing (first floor)
+function guideRoute(fromId, toId, startPt) {
+  const A = BY_ID[fromId], B = BY_ID[toId];
+  if (A.level === B.level) return pathBetween(startPt, fromId, toId);
+  const up = A.level === 0;
+  const viaFrom = up ? 'g-hall' : 'f-landing', viaTo = up ? 'f-landing' : 'g-hall';
+  const p1 = pathBetween(startPt, fromId, viaFrom);
+  const c2 = roomCenter(BY_ID[viaTo]);
+  const p2 = p1 && pathBetween({ x: c2.x, y: up ? FLOOR1 : 0, z: c2.z }, viaTo, toId);
+  return p1 && p2 ? p1.concat(p2) : null;
+}
+function nearestRoom(p) {
+  let best = null, bd = Infinity;
+  const lvl = p.y > FLOOR1 / 2 ? 1 : 0;
+  for (const r of ROOMS) {
+    if (r.level !== lvl) continue;
+    const c = roomCenter(r), d = Math.hypot(c.x - p.x, c.z - p.z);
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best ? best.id : 'g-porch';
+}
+
+// Figure built from boxes: head, torso, arms and legs on hip and shoulder pivots, about 190 cm tall
+const guideRoot = new THREE.Group();
+world.add(guideRoot);
+const figure = new THREE.Group();
+guideRoot.add(figure);
+const gSkin = matC('#e0b48f', { rough: 0.7 }), gShirt = matC('#1f6f68', { rough: 0.8 });
+const gPants = matC('#2d3a4a', { rough: 0.8 }), gDark = matC('#2b2118', { rough: 0.9 });
+const legL = new THREE.Group(), legR = new THREE.Group(), armL = new THREE.Group(), armR = new THREE.Group();
+legL.position.set(-8, 82, 0); legR.position.set(8, 82, 0);
+armL.position.set(-23, 150, 0); armR.position.set(23, 150, 0);
+[legL, legR, armL, armR].forEach(p => figure.add(p));
+for (const lg of [legL, legR]) { addBox(lg, -5, -80, -5, 10, 80, 10, gPants); addBox(lg, -6, -82, -8, 12, 5, 17, gDark); }
+for (const ar of [armL, armR]) addBox(ar, -5, -62, -5, 10, 62, 10, gShirt);
+addBox(figure, -18, 80, -10, 36, 72, 20, gShirt);
+addBox(figure, -4, 152, -4, 8, 8, 8, gSkin);
+const guideHead = new THREE.Mesh(new THREE.SphereGeometry(11, 20, 14), gSkin);
+guideHead.position.set(0, 168, 0); figure.add(guideHead);
+const guideHair = new THREE.Mesh(new THREE.SphereGeometry(11.6, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), gDark);
+guideHair.position.set(0, 169, -0.5); figure.add(guideHair);
+
+const guideBubbleEl = $('guideBubble');
+const chkGuide = $('chkGuide'), chkVoice = $('chkVoice');
+chkGuide.onchange = () => { if (!chkGuide.checked) guideBubbleEl.hidden = true; };
+const GUIDE_SPEED = 140; // cm per second (about 1.4 m/s)
+const gStart = roomCenter(BY_ID['g-porch']);
+let guidePos = { x: gStart.x, y: 0, z: gStart.z };
+let guideRoomId = 'g-porch', guideTarget = null, guidePts = null, guideSeg = 0;
+let guidePhase = 0, guideAmp = 0, guideYaw = 0, guideWasWalking = false;
+const _gp = new THREE.Vector3();
+
+function roomText(r) {
+  const dims = PLAN_DIMS[r.id] || {};
+  let size = r.size;
+  if (dims.x && dims.z) size = `${dims.x} × ${dims.z} cm · about ${(dims.x * dims.z / 10000).toFixed(1)} m²`;
+  else if (dims.z) size = `${dims.z} cm wide`;
+  else if (dims.x) size = `${dims.x} cm wide`;
+  const kind = r.kind === 'indoor' ? 'Enclosed room' : r.kind === 'open' ? 'Open-plan space' : 'Open-air area';
+  const floorTxt = FLOOR_NAME[r.floor] ? ` with ${FLOOR_NAME[r.floor]} flooring` : '';
+  const links = [...new Set(ADJ.get(r.id).map(e => BY_ID[e.id].name))];
+  const linkTxt = links.length ? `It connects through doors to ${links.join(', ')}.` : 'It has no door link in this model.';
+  const desc = `${kind} on the ${r.level ? 'first' : 'ground'} floor${floorTxt}, with ${r.lights} light${r.lights === 1 ? '' : 's'}. ${linkTxt}`;
+  return { title: r.name, size, desc };
+}
+function showGuideBubble(r) {
+  const t = roomText(r);
+  guideBubbleEl.textContent = '';
+  const b = document.createElement('b'); b.textContent = t.title;
+  const s = document.createElement('div'); s.textContent = 'Size: ' + t.size;
+  const d = document.createElement('div'); d.className = 'gd'; d.textContent = t.desc;
+  guideBubbleEl.append(b, s, d);
+  guideBubbleEl.hidden = false;
+  if (chkVoice.checked && 'speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(`${t.title}. Size ${t.size}. ${t.desc}`));
+  }
+}
+function guideGo(id) {
+  if (!chkGuide.checked || !BY_ID[id]) return;
+  guideBubbleEl.hidden = true;
+  guideTarget = id;
+  const from = nearestRoom(guidePos);
+  let pts = guideRoute(from, id, { ...guidePos });
+  if (!pts) { // no door route: walk straight to the room
+    const c = roomCenter(BY_ID[id]);
+    pts = [{ ...guidePos }, { x: c.x, y: BY_ID[id].level ? FLOOR1 : 0, z: c.z }];
+  }
+  guidePts = pts; guideSeg = 0;
+}
+function updateGuide(dt) {
+  guideRoot.visible = chkGuide.checked;
+  if (!guideRoot.visible) { guideBubbleEl.hidden = true; return; }
+  const walking = !!guidePts && guideSeg < guidePts.length - 1;
+  if (walking) {
+    let left = GUIDE_SPEED * dt, aim = null;
+    while (left > 0 && guideSeg < guidePts.length - 1) {
+      const a = guidePos, b = guidePts[guideSeg + 1];
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (Math.hypot(dx, dz) > 1e-3) aim = Math.atan2(dx, dz);
+      if (dist <= left) { guidePos = { ...b }; left -= dist; guideSeg++; }
+      else { const f = left / dist; guidePos = { x: a.x + dx * f, y: a.y + dy * f, z: a.z + dz * f }; left = 0; }
+    }
+    if (aim !== null) guideYaw = aim;
+    guidePhase += dt * 7;
+  } else if (guideWasWalking) {
+    guideRoomId = guideTarget;
+    showGuideBubble(BY_ID[guideTarget]);
+  }
+  guideWasWalking = walking;
+  guideAmp += ((walking ? 0.55 : 0) - guideAmp) * Math.min(1, dt * 6);
+  const sw = Math.sin(guidePhase) * guideAmp;
+  legL.rotation.x = sw; legR.rotation.x = -sw;
+  armL.rotation.x = -sw * 0.8; armR.rotation.x = sw * 0.8;
+  figure.position.y = Math.abs(Math.sin(guidePhase)) * 1.5 * guideAmp;
+  guideRoot.position.set(guidePos.x, guidePos.y, guidePos.z);
+  guideRoot.rotation.y = guideYaw;
+}
+function placeGuideBubble() {
+  if (guideBubbleEl.hidden) return;
+  // world group is scaled 0.01: place the bubble just above the head (about 190 cm)
+  _gp.set(guidePos.x * 0.01, (guidePos.y + 190) * 0.01, guidePos.z * 0.01).project(camera);
+  const w = view.clientWidth, h = view.clientHeight;
+  const hide = _gp.z >= 1 || Math.abs(_gp.x) > 1.2 || Math.abs(_gp.y) > 1.2;
+  guideBubbleEl.style.display = hide ? 'none' : '';
+  if (!hide) guideBubbleEl.style.transform = `translate(${((_gp.x + 1) / 2 * w).toFixed(1)}px, ${((1 - _gp.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
+}
+
 // Picking
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -1119,7 +1300,7 @@ canvas.addEventListener('pointerup', e => {
   for (const h of hits) {
     if (!visibleChain(h.object)) continue;
     const id = roomIdOf(h.object);
-    if (id) { select(BY_ID[id]); break; }
+    if (id) { select(BY_ID[id]); guideGo(id); break; }
   }
 });
 function visibleChain(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
@@ -1189,9 +1370,11 @@ renderer.setAnimationLoop(() => {
     controls.target.lerp(goalTgt, 0.08);
     if (camera.position.distanceTo(goalPos) < 0.02) goalPos = null;
   }
+  updateGuide(dt);
   controls.update();
   renderer.render(scene, camera);
   updateMeasures();
+  placeGuideBubble();
 });
 </script>
 </body>
