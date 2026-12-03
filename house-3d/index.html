@@ -41,7 +41,7 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
 .stat{color:var(--muted);font-size:12px}
 [hidden]{display:none!important}
 #measures{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.dim{position:absolute;transform:translate(-50%,-50%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font:600 12px/1.4 system-ui,-apple-system,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dim{position:absolute;left:0;top:0;will-change:transform;background:none;border:0;padding:0;color:var(--ink);opacity:.8;text-shadow:0 0 3px var(--bg),0 0 2px var(--bg);font:600 12px/1.2 system-ui,-apple-system,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
 #selCard{background:var(--chip);border-radius:10px;padding:12px;margin-top:8px}
 @media (max-width:760px){
   #wrap{grid-template-columns:minmax(0,1fr);grid-template-rows:58vh auto;height:auto;min-height:100vh}
@@ -91,6 +91,10 @@ label.chk{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
       <button type="button" class="tog" data-toggle="chkMeas">Measurements</button>
     </div>
     <div class="stat" id="measTotals" hidden>Ground 131 m² (1410 sq ft) · First 118 m² (1270 sq ft) · Total 249 m² (2680 sq ft) · dimensions in cm, as printed on the plans</div>
+    <div class="row" id="measScope" hidden style="margin:6px 0">
+      <button type="button" class="on" data-scope="selected">Selected room</button>
+      <button type="button" data-scope="all">All rooms</button>
+    </div>
     <label class="chk"><input type="checkbox" id="chkNight"> Night mode</label>
     <h2>Wall colour (all rooms)</h2>
     <div class="row" id="allSwatches"></div>
@@ -647,28 +651,8 @@ function buildRoom(def) {
   def.furn = furn;
   if (def.furnish && FURN[def.furnish]) FURN[def.furnish](makeKit(furn, r.x0, top, r.z0, W, D));
 
-  // Dimension lines for the plan's printed figures (hidden until Measurements is on)
-  if (def.dims) {
-    const mg = new THREE.Group();
-    mg.visible = false;
-    g.add(mg);
-    def.measG = mg;
-    const y = top + 2, inset = T + 8;
-    if (def.dims.x) {
-      const z = r.z0 + inset, x0 = r.x0 + 15, len = W - 30;
-      measBar(mg, x0, y, z, len, 1.5, 1.5);
-      measBar(mg, x0, y, z - 6, 1.5, 1.5, 12);
-      measBar(mg, x0 + len - 1.5, y, z - 6, 1.5, 1.5, 12);
-      addMeasLabel(mg, def.dims.x, [x0 + len / 2, y + 40, z]);
-    }
-    if (def.dims.z) {
-      const x = r.x0 + inset, z0 = r.z0 + 15, len = D - 30;
-      measBar(mg, x, y, z0, 1.5, 1.5, len);
-      measBar(mg, x - 6, y, z0, 12, 1.5, 1.5);
-      measBar(mg, x - 6, y, z0 + len - 1.5, 12, 1.5, 1.5);
-      addMeasLabel(mg, def.dims.z, [x, y + 40, z0 + len / 2]);
-    }
-  }
+  // Dimension lines are built on first use (see buildMeasures)
+  def.geom = { r, W, D, top };
 
   // Lights: a ceiling fixture plus a point light per light point
   const lg = new THREE.Group();
@@ -731,21 +715,48 @@ const PLAN_DIMS = {
   'f-guest': { x: 420, z: 360 }, 'f-balcony': { x: 260, z: 200 },
 };
 ROOMS.forEach(d => { d.dims = PLAN_DIMS[d.id] || null; });
-const dimMat = new THREE.MeshBasicMaterial({ color: '#1c1d20' });
+// Lines are translucent and drawn over walls, so measurements read through the model
+const dimMat = new THREE.MeshBasicMaterial({ color: '#1c1d20', transparent: true, opacity: 0.55, depthTest: false, depthWrite: false });
 const MEAS_LABELS = [];
 const measEl = document.getElementById('measures');
 function measBar(parent, x, y, z, w, h, d) {
   const m = new THREE.Mesh(BOX, dimMat);
   m.scale.set(w, h, d);
   m.position.set(x + w / 2, y + h / 2, z + d / 2);
+  m.renderOrder = 10;
   parent.add(m);
 }
-function addMeasLabel(node, value, pos) {
+function addMeasLabel(def, node, value, pos) {
   const el = document.createElement('span');
   el.className = 'dim';
   el.textContent = `${value} cm`;
+  el.style.display = 'none';
   measEl.appendChild(el);
-  MEAS_LABELS.push({ el, node, pos });
+  MEAS_LABELS.push({ el, node, pos, shown: false });
+}
+// Built the first time a room's measurements are shown
+function buildMeasures(def) {
+  if (def.measG || !def.dims) return;
+  const { r, W, D, top } = def.geom;
+  const mg = new THREE.Group();
+  mg.visible = false;
+  def.group.add(mg);
+  def.measG = mg;
+  const y = top + 2, inset = T + 8;
+  if (def.dims.x) {
+    const z = r.z0 + inset, x0 = r.x0 + 15, len = W - 30;
+    measBar(mg, x0, y, z, len, 1.5, 1.5);
+    measBar(mg, x0, y, z - 6, 1.5, 1.5, 12);
+    measBar(mg, x0 + len - 1.5, y, z - 6, 1.5, 1.5, 12);
+    addMeasLabel(def, mg, def.dims.x, [x0 + len / 2, y + 40, z]);
+  }
+  if (def.dims.z) {
+    const x = r.x0 + inset, z0 = r.z0 + 15, len = D - 30;
+    measBar(mg, x, y, z0, 1.5, 1.5, len);
+    measBar(mg, x - 6, y, z0, 12, 1.5, 1.5);
+    measBar(mg, x - 6, y, z0 + len - 1.5, 12, 1.5, 1.5);
+    addMeasLabel(def, mg, def.dims.z, [x, y + 40, z0 + len / 2]);
+  }
 }
 
 buildStairs();
@@ -769,6 +780,7 @@ function applyLevel() {
   levels[0].visible = state.level !== 'first';
   levels[1].visible = state.level !== 'ground';
   roofGroup.visible = chkRoof.checked && state.level !== 'ground';
+  if (typeof applyMeasures === 'function' && chkMeas) applyMeasures();
 }
 
 function applyNight() {
@@ -864,6 +876,7 @@ function select(def, focus = false) {
   selFurn.checked = def.furn.visible;
   [...listEl.querySelectorAll('button[data-id]')].forEach(b => b.classList.toggle('on', b.dataset.id === def.id));
   if (focus) frameRoom(def);
+  if (typeof applyMeasures === 'function' && chkMeas) applyMeasures();
 }
 
 selLight.onchange = () => { if (state.selected) state.selected.lightsG.visible = selLight.checked; };
@@ -875,12 +888,31 @@ chkGlass.onchange = applyGlass;
 chkOuterGlass.onchange = applyGlass;
 
 const chkMeas = $('chkMeas');
+let measScope = 'selected';
+// Rooms whose measurements are shown: the selected room, or every room on the visible floors
+function measTargets() {
+  if (!chkMeas.checked) return new Set();
+  if (measScope === 'selected') return new Set(state.selected ? [state.selected] : []);
+  return new Set(ROOMS.filter(d => d.dims && (
+    state.level === 'both' || (state.level === 'ground' ? d.level === 0 : d.level === 1))));
+}
 function applyMeasures() {
   const on = chkMeas.checked;
-  ROOMS.forEach(d => { if (d.measG) d.measG.visible = on; });
+  const targets = measTargets();
+  for (const d of ROOMS) {
+    if (!d.dims) continue;
+    if (targets.has(d)) { buildMeasures(d); d.measG.visible = true; }
+    else if (d.measG) d.measG.visible = false;
+  }
   $('measTotals').hidden = !on;
+  $('measScope').hidden = !on;
 }
 chkMeas.onchange = applyMeasures;
+document.querySelectorAll('[data-scope]').forEach(b => b.onclick = () => {
+  measScope = b.dataset.scope;
+  document.querySelectorAll('[data-scope]').forEach(x => x.classList.toggle('on', x === b));
+  applyMeasures();
+});
 
 // Pill-style toggle buttons drive the hidden checkboxes
 document.querySelectorAll('[data-toggle]').forEach(b => {
@@ -893,15 +925,20 @@ document.querySelectorAll('[data-toggle]').forEach(b => {
 // Keep dimension labels on their dimension lines as the camera moves
 const _proj = new THREE.Vector3();
 function updateMeasures() {
+  if (!MEAS_LABELS.length) return;
   const w = view.clientWidth, h = view.clientHeight;
   for (const L of MEAS_LABELS) {
-    if (!chkMeas.checked || !visibleChain(L.node)) { L.el.style.display = 'none'; continue; }
-    // world group is scaled 0.01, so cm → metres
-    _proj.set(L.pos[0] * 0.01, L.pos[1] * 0.01, L.pos[2] * 0.01).project(camera);
-    const onScreen = _proj.z < 1 && Math.abs(_proj.x) < 1.1 && Math.abs(_proj.y) < 1.1;
-    L.el.style.display = onScreen ? '' : 'none';
-    L.el.style.left = ((_proj.x + 1) / 2 * w) + 'px';
-    L.el.style.top = ((1 - _proj.y) / 2 * h) + 'px';
+    let show = visibleChain(L.node);
+    if (show) {
+      // world group is scaled 0.01, so cm → metres
+      _proj.set(L.pos[0] * 0.01, L.pos[1] * 0.01, L.pos[2] * 0.01).project(camera);
+      show = _proj.z < 1 && Math.abs(_proj.x) < 1.1 && Math.abs(_proj.y) < 1.1;
+    }
+    // Only touch the DOM when visibility changes or the label moves
+    if (show !== L.shown) { L.el.style.display = show ? '' : 'none'; L.shown = show; }
+    if (show) {
+      L.el.style.transform = `translate(${((_proj.x + 1) / 2 * w).toFixed(1)}px, ${((1 - _proj.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
+    }
   }
 }
 chkNight.onchange = applyNight;
