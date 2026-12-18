@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Just for you 💖</title>
+<style>
+  :root {
+    --pink: #ff5c8a;
+    --rose: #ff9ebb;
+    --peach: #ffd2b8;
+    --cream: #fff7f3;
+    --ink: #3b2330;
+    --soft: rgba(255,255,255,.55);
+    --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    min-height: 100vh;
+    background: linear-gradient(-45deg, #ffe3ec, #ffd6e7, #ffe9d6, #fbd5ff);
+    background-size: 400% 400%;
+    animation: bg 14s ease infinite;
+    overflow-x: hidden;
+  }
+  @keyframes bg { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+
+  .sparkle-layer { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  .sparkle { position: absolute; width: 10px; height: 10px; background: #fff; border-radius: 50%; opacity: .7;
+    box-shadow: 0 0 12px 3px rgba(255,255,255,.9); animation: twinkle 3s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100%{opacity:.2; transform:scale(.6)} 50%{opacity:.9; transform:scale(1.2)} }
+
+  main { position: relative; z-index: 1; max-width: 880px; margin: 0 auto; padding: 56px 20px 90px; }
+
+  .glass { background: var(--soft); border: 1px solid rgba(255,255,255,.8); border-radius: 28px;
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    box-shadow: 0 16px 40px rgba(255,92,138,.18); padding: 28px; }
+
+  /* Hero */
+  .hero { text-align: center; padding: 40px 20px 28px; }
+  .hero .heart-big { font-size: 74px; display: inline-block; animation: beat 1.6s ease-in-out infinite; cursor: pointer; user-select: none; }
+  @keyframes beat { 0%,100%{transform:scale(1)} 15%{transform:scale(1.18)} 30%{transform:scale(1)} 45%{transform:scale(1.12)} }
+  h1 { font-size: clamp(34px, 6vw, 60px); margin-top: 8px; line-height: 1.1;
+    background: linear-gradient(90deg, var(--pink), #ff7ab0, #ffa26b, var(--pink));
+    background-size: 300% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shine 5s linear infinite; }
+  @keyframes shine { to { background-position: 300% center; } }
+  .sub { margin-top: 12px; font-size: 18px; opacity: .85; }
+  .name-row { margin-top: 22px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  input[type=text] { font: inherit; padding: 12px 18px; border-radius: 999px; border: 2px solid var(--rose); outline: none;
+    background: rgba(255,255,255,.85); color: var(--ink); min-width: 220px; text-align: center; }
+  input[type=text]:focus { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255,92,138,.2); }
+
+  .btn { font: inherit; font-weight: 600; border: none; cursor: pointer; padding: 13px 26px; border-radius: 999px;
+    background: linear-gradient(135deg, var(--pink), #ff8fb3); color: #fff; box-shadow: 0 10px 22px rgba(255,92,138,.35);
+    transition: transform .25s var(--ease), box-shadow .25s; }
+  .btn:hover { transform: translateY(-3px) scale(1.04); box-shadow: 0 14px 28px rgba(255,92,138,.45); }
+  .btn:active { transform: scale(.96); }
+  .btn.ghost { background: #fff; color: var(--pink); box-shadow: 0 8px 18px rgba(0,0,0,.08); }
+
+  section { margin-top: 36px; }
+  h2 { font-size: 26px; margin-bottom: 14px; text-align: center; }
+
+  /* Compliment */
+  .compliment { text-align: center; }
+  .compliment .msg { min-height: 64px; font-size: 22px; margin: 18px 0; font-weight: 600; color: var(--pink); }
+
+  /* Will you? */
+  .ask { text-align: center; }
+  .ask .buttons { position: relative; height: 90px; margin-top: 18px; display: flex; justify-content: center; align-items: center; gap: 18px; }
+  #yes { transition: transform .3s var(--ease); }
+  #no { position: relative; transition: left .35s var(--ease), top .35s var(--ease); }
+  .result { min-height: 40px; margin-top: 12px; font-size: 20px; font-weight: 600; }
+
+  /* Love meter */
+  .meter-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .meter { width: 100%; max-width: 560px; -webkit-appearance: none; appearance: none; height: 16px; border-radius: 999px;
+    background: linear-gradient(90deg, #ffd1df, var(--pink)); outline: none; }
+  .meter::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; border-radius: 50%; background: #fff;
+    border: 4px solid var(--pink); box-shadow: 0 6px 14px rgba(255,92,138,.4); cursor: grab; }
+  .meter::-moz-range-thumb { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 4px solid var(--pink); cursor: grab; }
+  .meter-value { font-size: 40px; font-weight: 800; color: var(--pink); }
+  .meter-text { font-size: 17px; min-height: 26px; text-align: center; }
+
+  /* Coupons */
+  .coupons { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .coupon { height: 150px; perspective: 900px; cursor: pointer; }
+  .coupon-inner { position: relative; width: 100%; height: 100%; transition: transform .7s var(--ease); transform-style: preserve-3d; }
+  .coupon.flipped .coupon-inner { transform: rotateY(180deg); }
+  .face { position: absolute; inset: 0; border-radius: 22px; padding: 18px; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; text-align: center; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    box-shadow: 0 12px 26px rgba(255,92,138,.22); }
+  .front { background: linear-gradient(135deg, #ff9ebb, #ffb88c); color: #fff; font-weight: 700; font-size: 18px; }
+  .front small { display: block; font-weight: 400; font-size: 13px; margin-top: 6px; opacity: .9; }
+  .back { background: #fff; transform: rotateY(180deg); border: 2px dashed var(--rose); font-size: 16px; }
+  .back b { color: var(--pink); }
+
+  /* Surprise */
+  .surprise { text-align: center; }
+  .surprise p { font-size: 18px; line-height: 1.6; max-width: 620px; margin: 0 auto; }
+
+  footer { text-align: center; margin-top: 40px; opacity: .75; font-size: 15px; }
+
+  /* Floating hearts */
+  .heart-pop { position: fixed; pointer-events: none; z-index: 20; font-size: 24px; animation: rise 1.6s var(--ease) forwards; }
+  @keyframes rise {
+    0%   { opacity: 1; transform: translate(0,0) scale(.6) rotate(0deg); }
+    100% { opacity: 0; transform: translate(var(--dx), -320px) scale(1.25) rotate(var(--rot)); }
+  }
+
+  @media (max-width: 560px) {
+    .glass { padding: 22px; }
+    .ask .buttons { flex-direction: column; height: auto; gap: 12px; }
+    #no { left: 0 !important; top: 0 !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="sparkle-layer" id="sparkles" aria-hidden="true"></div>
+
+<main>
+  <header class="hero glass">
+    <div class="heart-big" id="bigHeart" title="Tap me">💖</div>
+    <h1 id="title">Just for you</h1>
+    <p class="sub">Every little thing about you makes my day a bit brighter.</p>
+    <div class="name-row">
+      <input type="text" id="nameInput" placeholder="Type your name ✨" maxlength="30" aria-label="Your name">
+      <button class="btn" id="nameBtn">Make it personal</button>
+    </div>
+  </header>
+
+  <section class="glass compliment" aria-labelledby="comp-h">
+    <h2 id="comp-h">A little something</h2>
+    <div class="msg" id="msg">Tap below for a compliment 💌</div>
+    <button class="btn" id="complimentBtn">Another one, please</button>
+  </section>
+
+  <section class="glass ask" aria-labelledby="ask-h">
+    <h2 id="ask-h">Quick question…</h2>
+    <p>Will you let me spoil you this weekend?</p>
+    <div class="buttons">
+      <button class="btn" id="yes">Yes! 🥰</button>
+      <button class="btn ghost" id="no">No</button>
+    </div>
+    <div class="result" id="result"></div>
+  </section>
+
+  <section class="glass" aria-labelledby="meter-h">
+    <h2 id="meter-h">My love meter</h2>
+    <div class="meter-wrap">
+      <div class="meter-value" id="meterValue">50%</div>
+      <input type="range" class="meter" id="meter" min="0" max="100" value="50" aria-label="Love meter">
+      <div class="meter-text" id="meterText"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="coupon-h">
+    <h2 id="coupon-h" style="color: var(--ink);">Redeem anytime 🎟️</h2>
+    <div class="coupons">
+      <div class="coupon" tabindex="0"><div class="coupon-inner"><div class="face front">Breakfast in bed<small>tap to reveal</small></div><div class="face back"><div>Valid for <b>one</b> lazy Sunday breakfast, made by me.</div></div></div></div>
+      <div class="coupon" tabindex="0"><div class="coupon-inner"><div class="face front">Back rub<small>tap to reveal</small></div><div class="face back"><div>Up to <b>20 minutes</b> of rubbing, no complaints.</div></div></div></div>
+      <div class="coupon" tabindex="0"><div class="coupon-inner"><div class="face front">Your pick<small>tap to reveal</small></div><div class="face back"><div>You choose the <b>movie</b> tonight. I'll bring the snacks.</div></div></div></div>
+      <div class="coupon" tabindex="0"><div class="coupon-inner"><div class="face front">Dish duty off<small>tap to reveal</small></div><div class="face back"><div>Tonight's dishes are <b>all mine</b>. Relax.</div></div></div></div>
+    </div>
+  </section>
+
+  <section class="glass surprise" aria-labelledby="sur-h">
+    <h2 id="sur-h">One more thing</h2>
+    <p id="letter">Thank you for being you, for laughing at my jokes even when they're bad, and for making every ordinary day feel like a good one. I'm lucky, and I know it. 💕</p>
+  </section>
+
+  <footer>Made with love · tap anywhere for hearts 💕</footer>
+</main>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = id => document.getElementById(id);
+
+  // Sparkles in the background
+  const layer = $('sparkles');
+  if (!reduce) {
+    for (let i = 0; i < 40; i++) {
+      const s = document.createElement('span');
+      s.className = 'sparkle';
+      s.style.left = Math.random() * 100 + '%';
+      s.style.top = Math.random() * 100 + '%';
+      s.style.animationDelay = (Math.random() * 3).toFixed(2) + 's';
+      s.style.transform = `scale(${(0.4 + Math.random()).toFixed(2)})`;
+      layer.appendChild(s);
+    }
+  }
+
+  // Hearts that float up wherever she taps
+  const EMOJI = ['💖', '💕', '💗', '💞', '🌸', '✨'];
+  function burst(x, y, count = 6) {
+    if (reduce) return;
+    for (let i = 0; i < count; i++) {
+      const h = document.createElement('span');
+      h.className = 'heart-pop';
+      h.textContent = EMOJI[Math.floor(Math.random() * EMOJI.length)];
+      h.style.left = x + 'px';
+      h.style.top = y + 'px';
+      h.style.setProperty('--dx', (Math.random() * 160 - 80).toFixed(0) + 'px');
+      h.style.setProperty('--rot', (Math.random() * 60 - 30).toFixed(0) + 'deg');
+      document.body.appendChild(h);
+      setTimeout(() => h.remove(), 1700);
+    }
+  }
+  document.addEventListener('pointerdown', e => {
+    if (e.target.closest('input, textarea')) return;
+    burst(e.clientX, e.clientY, 3);
+  });
+  $('bigHeart').addEventListener('click', e => burst(e.clientX, e.clientY, 14));
+
+  // Personalise the title with her name
+  function personalise() {
+    const name = $('nameInput').value.trim();
+    $('title').textContent = name ? `Just for you, ${name} 💖` : 'Just for you';
+    if (name) burst(innerWidth / 2, innerHeight / 2, 12);
+  }
+  $('nameBtn').addEventListener('click', personalise);
+  $('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') personalise(); });
+
+  // Compliments with a typing effect
+  const COMPLIMENTS = [
+    'Your smile is my favourite view. 😊',
+    'You make hard days feel lighter. 🌤️',
+    'I still get butterflies when you walk in. 🦋',
+    'You are kind, funny and brilliant, and I am so proud of you. 🌟',
+    'Every day with you is my favourite day. 💞',
+    'You are the best thing that ever happened to my ordinary days. 🌷',
+    'If I could pick anyone again, I would still pick you. 💍',
+  ];
+  let idx = -1, typing = null;
+  function typeText(text) {
+    const el = $('msg');
+    clearInterval(typing);
+    el.textContent = '';
+    let i = 0;
+    typing = setInterval(() => {
+      el.textContent = text.slice(0, ++i);
+      if (i >= text.length) clearInterval(typing);
+    }, reduce ? 0 : 28);
+  }
+  $('complimentBtn').addEventListener('click', e => {
+    idx = (idx + 1 + Math.floor(Math.random() * 2)) % COMPLIMENTS.length;
+    typeText(COMPLIMENTS[idx]);
+    burst(e.clientX, e.clientY, 5);
+  });
+
+  // "Will you…?" — the No button runs away, the Yes button grows
+  const yes = $('yes'), no = $('no'), result = $('result');
+  let yesScale = 1, dodges = 0;
+  const NO_LINES = ['Nice try 😏', 'Still no? Mmm…', 'The No button is shy now', 'Okay, the Yes button is getting big…'];
+  function dodge() {
+    const box = no.parentElement.getBoundingClientRect();
+    const btn = no.getBoundingClientRect();
+    const maxX = Math.max(0, box.width - btn.width);
+    const maxY = 60;
+    const x = (Math.random() * 2 - 1) * Math.min(maxX / 2, 220);
+    const y = (Math.random() * 2 - 1) * maxY;
+    no.style.position = 'relative';
+    no.style.left = x + 'px';
+    no.style.top = y + 'px';
+    dodges++;
+    yesScale = Math.min(2.2, yesScale + 0.18);
+    yes.style.transform = `scale(${yesScale})`;
+    result.textContent = NO_LINES[Math.min(dodges - 1, NO_LINES.length - 1)];
+  }
+  if (!reduce && matchMedia('(pointer: fine)').matches) {
+    no.addEventListener('pointerenter', dodge);
+  }
+  no.addEventListener('click', () => { if (!reduce) dodge(); });
+  yes.addEventListener('click', e => {
+    result.textContent = 'Yay!! It is a date. 🥰';
+    burst(e.clientX, e.clientY, 18);
+  });
+
+  // Love meter
+  const METER_TEXT = [
+    [0, 'Warming up… 🌱'],
+    [30, 'Getting cosy 🧸'],
+    [60, 'Definitely smitten 💕'],
+    [85, 'Head over heels 💘'],
+    [100, 'To infinity and beyond ∞💖'],
+  ];
+  const meter = $('meter');
+  function updateMeter() {
+    const v = Number(meter.value);
+    $('meterValue').textContent = v === 100 ? '∞%' : v + '%';
+    let t = METER_TEXT[0][1];
+    METER_TEXT.forEach(([min, text]) => { if (v >= min) t = text; });
+    $('meterText').textContent = t;
+  }
+  meter.addEventListener('input', updateMeter);
+  meter.addEventListener('change', e => { if (Number(meter.value) === 100) burst(e.clientX || innerWidth / 2, e.clientY || innerHeight / 2, 16); });
+  updateMeter();
+
+  // Coupons flip on tap
+  document.querySelectorAll('.coupon').forEach(c => {
+    const flip = () => c.classList.toggle('flipped');
+    c.addEventListener('click', flip);
+    c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+  });
+})();
+</script>
+</body>
+</html>
