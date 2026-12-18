@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Just for you 💖</title>
+<title>Just for Anni, my momo 💖</title>
 <style>
   :root {
     --pink: #ff5c8a;
@@ -126,8 +126,8 @@
 <main>
   <header class="hero glass">
     <div class="heart-big" id="bigHeart" title="Tap me">💖</div>
-    <h1 id="title">Just for you</h1>
-    <p class="sub">Every little thing about you makes my day a bit brighter.</p>
+    <h1 id="title">Just for you, Anni 💖</h1>
+    <p class="sub">Every little thing about you makes my day a bit brighter, Anni. You are my momo. 🧸</p>
     <div class="name-row">
       <input type="text" id="nameInput" placeholder="Type your name ✨" maxlength="30" aria-label="Your name">
       <button class="btn" id="nameBtn">Make it personal</button>
@@ -171,7 +171,7 @@
 
   <section class="glass surprise" aria-labelledby="sur-h">
     <h2 id="sur-h">One more thing</h2>
-    <p id="letter">Thank you for being you, for laughing at my jokes even when they're bad, and for making every ordinary day feel like a good one. I'm lucky, and I know it. 💕</p>
+    <p id="letter">Thank you for being you, Anni, for laughing at my jokes even when they're bad, and for making every ordinary day feel like a good one. I'm lucky, and I know it. 💕</p>
   </section>
 
   <footer>Made with love · tap anywhere for hearts 💕</footer>
@@ -221,7 +221,7 @@
   // Personalise the title with her name
   function personalise() {
     const name = $('nameInput').value.trim();
-    $('title').textContent = name ? `Just for you, ${name} 💖` : 'Just for you';
+    $('title').textContent = name ? `Just for you, ${name} 💖` : 'Just for you, Anni 💖';
     if (name) burst(innerWidth / 2, innerHeight / 2, 12);
   }
   $('nameBtn').addEventListener('click', personalise);
