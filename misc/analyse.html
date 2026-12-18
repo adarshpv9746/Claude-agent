@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analyse your issue</title>
+<style>
+  :root { --ink:#2e2540; --pink:#ff5c8a; --violet:#8a6cff; --glass:rgba(255,255,255,.62); --ease:cubic-bezier(.2,.8,.2,1); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; color: var(--ink);
+    min-height: 100vh; background: linear-gradient(160deg, #ffe7f0 0%, #efe6ff 55%, #dfeeff 100%); padding: 28px 16px 80px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .glass { background: var(--glass); border: 1px solid rgba(255,255,255,.85); border-radius: 26px;
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 16px 40px rgba(90,60,140,.14); padding: 26px; margin-bottom: 20px; }
+  .kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--violet); font-weight: 700; }
+  h1 { font-size: clamp(28px, 5vw, 40px); margin: 6px 0 8px; }
+  .lead { font-size: 16px; line-height: 1.6; color: #5b4f70; }
+  .note { font-size: 13px; color: #6b5f80; background: rgba(138,108,255,.08); border-radius: 14px; padding: 12px 14px; margin-top: 14px; line-height: 1.5; }
+
+  fieldset { border: none; }
+  .q { padding: 16px 0; border-top: 1px solid rgba(46,37,64,.08); }
+  .q:first-of-type { border-top: none; }
+  .q legend, .q label.qlabel { font-weight: 700; font-size: 16px; margin-bottom: 10px; display: block; }
+  .q .num { color: var(--violet); margin-right: 6px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opts label { cursor: pointer; }
+  .opts input { position: absolute; opacity: 0; pointer-events: none; }
+  .opts span { display: inline-block; padding: 9px 14px; border-radius: 999px; font-size: 14px; background: #fff; border: 1px solid rgba(46,37,64,.14); transition: all .25s var(--ease); }
+  .opts label:hover span { transform: translateY(-2px); }
+  .opts input:checked + span { background: linear-gradient(135deg, var(--pink), var(--violet)); color: #fff; border-color: transparent; box-shadow: 0 8px 18px rgba(138,108,255,.3); }
+  .opts input:focus-visible + span { outline: 3px solid rgba(138,108,255,.5); outline-offset: 2px; }
+  textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid rgba(46,37,64,.18); padding: 12px; font: inherit; background: #fff; resize: vertical; }
+  textarea:focus { outline: 2px solid rgba(138,108,255,.5); }
+
+  .btn { font: inherit; font-weight: 700; border: none; cursor: pointer; padding: 14px 26px; border-radius: 999px; color: #fff;
+    background: linear-gradient(135deg, var(--pink), var(--violet)); box-shadow: 0 12px 26px rgba(138,108,255,.35); transition: transform .25s var(--ease); }
+  .btn:hover { transform: translateY(-2px) scale(1.03); }
+  .btn.ghost { background: #fff; color: var(--violet); box-shadow: none; border: 1px solid rgba(138,108,255,.4); }
+  .actions { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; margin-top: 18px; align-items: center; }
+  .error { color: #c2185b; font-weight: 600; min-height: 22px; }
+
+  /* results */
+  #results { display: none; }
+  #results.show { display: block; animation: enter .7s var(--ease) both; }
+  @keyframes enter { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  .bar-row { margin: 12px 0; }
+  .bar-head { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .bar { height: 12px; border-radius: 999px; background: rgba(46,37,64,.08); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--violet), var(--pink)); transition: width 1s var(--ease); }
+  h2 { font-size: 22px; margin: 22px 0 10px; }
+  ul.tips { list-style: none; display: grid; gap: 10px; }
+  ul.tips li { background: #fff; border-radius: 16px; padding: 14px 16px; line-height: 1.5; border-left: 4px solid var(--pink); font-size: 15px; }
+  ul.tips.you li { border-left-color: var(--violet); }
+  .summary { font-size: 16px; line-height: 1.6; }
+  .warn { background: #fff4e6; border-radius: 16px; padding: 14px 16px; font-size: 14px; line-height: 1.5; color: #7a4a10; margin-top: 18px; }
+  @media (max-width: 560px) { .glass { padding: 20px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="glass">
+    <div class="kicker">Relationship check-in</div>
+    <h1>Analyse your issue</h1>
+    <p class="lead">Answer honestly, thinking about the last few weeks. The results show patterns and ideas to try, for her and for you. Nothing is saved or sent anywhere: it all stays in this browser.</p>
+    <p class="note">This is a reflection tool, not a diagnosis. Your own honest read of the situation matters more than any score. If you ever feel afraid, pressured or unsafe, please talk to someone you trust or a counsellor.</p>
+  </header>
+
+  <form class="glass" id="form" novalidate>
+    <div id="questions"></div>
+    <div class="actions">
+      <span class="error" id="error" role="alert"></span>
+      <button class="btn" type="submit">Analyse</button>
+    </div>
+  </form>
+
+  <section class="glass" id="results" aria-live="polite">
+    <div class="kicker">Your results</div>
+    <h1 id="headline">What the answers suggest</h1>
+    <p class="summary" id="summary"></p>
+    <div id="bars"></div>
+
+    <h2>What she could do for the relationship</h2>
+    <ul class="tips" id="tipsHer"></ul>
+
+    <h2>What you could do, for her and for yourself</h2>
+    <ul class="tips you" id="tipsYou"></ul>
+
+    <div class="warn" id="careNote"></div>
+
+    <div class="actions">
+      <button class="btn ghost" type="button" id="again">Start again</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  // Each choice has a score 0 (weakest) to 4 (strongest) for the relationship.
+  const QUESTIONS = [
+    { id: 'phones', cat: 'Connection', text: 'In the last week, how often did you two talk without phones or screens in the way?',
+      opts: [['Never', 0], ['Rarely', 1], ['Sometimes', 2], ['Often', 3], ['Daily', 4]] },
+    { id: 'upset', cat: 'Support', text: 'When something goes wrong, what does she usually do?',
+      opts: [['Talks it through with me', 4], ['Needs time, then talks', 3], ['Gets upset, then calms down', 2], ['Goes quiet', 1], ['Avoids the topic', 0]] },
+    { id: 'myReply', cat: 'Support', text: 'When she is upset, what is your usual first response?',
+      opts: [['Listen first', 4], ['Ask what she needs', 4], ['Try to fix it straight away', 2], ['Joke or change the subject', 1], ['Get defensive', 0]] },
+    { id: 'myThanks', cat: 'Appreciation', text: 'How often do you notice and tell her what she did that you appreciated?',
+      opts: [['Never', 0], ['Rarely', 1], ['Sometimes', 2], ['Often', 3], ['Always', 4]] },
+    { id: 'herThanks', cat: 'Appreciation', text: 'How often does she notice and tell you what you did that she appreciated?',
+      opts: [['Never', 0], ['Rarely', 1], ['Sometimes', 2], ['Often', 3], ['Always', 4]] },
+    { id: 'plans', cat: 'Time together', text: 'How often do you make time together that you both plan and look forward to?',
+      opts: [['Never', 0], ['Once a month or less', 1], ['A couple of times a month', 2], ['Weekly', 3], ['Several times a week', 4]] },
+    { id: 'energy', cat: 'Closeness', text: 'Lately, how much does she seem tired, distant or withdrawn?',
+      opts: [['Almost always', 0], ['Often', 1], ['Sometimes', 2], ['A little', 3], ['Not at all', 4]] },
+    { id: 'heard', cat: 'Being heard', text: 'How much do you feel heard by her?',
+      opts: [['Not at all', 0], ['A little', 1], ['Sometimes', 2], ['Mostly', 3], ['Completely', 4]] },
+    { id: 'tension', cat: 'Source', text: 'What causes most of the tension between you two?', noScore: true,
+      opts: [['Work and time', 'work'], ['Money', 'money'], ['Family', 'family'], ['Small daily things', 'daily'], ['How we communicate', 'communication'], ['Not much tension', 'none']] },
+    { id: 'repair', cat: 'Repair', text: 'After a disagreement, how often do you go back and reconnect within a day?',
+      opts: [['Never', 0], ['Rarely', 1], ['Sometimes', 2], ['Often', 3], ['Always', 4]] },
+    { id: 'notes', cat: 'Notes', text: 'Anything else you want to think about? (optional, stays on this device)', text_area: true },
+  ];
+
+  const $ = id => document.getElementById(id);
+  const qWrap = $('questions');
+  QUESTIONS.forEach((q, i) => {
+    const fs = document.createElement('fieldset');
+    fs.className = 'q';
+    if (q.text_area) {
+      fs.innerHTML = `<label class="qlabel" for="${q.id}"><span class="num">${i + 1}.</span>${q.text}</label><textarea id="${q.id}" maxlength="500"></textarea>`;
+    } else {
+      const name = 'q_' + q.id;
+      const opts = q.opts.map(([label, val], j) => `
+        <label><input type="radio" name="${name}" value="${j}" data-score="${typeof val === 'number' ? val : ''}" data-key="${typeof val === 'string' ? val : ''}"><span>${label}</span></label>`).join('');
+      fs.innerHTML = `<legend><span class="num">${i + 1}.</span>${q.text}</legend><div class="opts">${opts}</div>`;
+    }
+    qWrap.appendChild(fs);
+  });
+
+  function answerOf(q) {
+    const el = document.querySelector(`input[name="q_${q.id}"]:checked`);
+    if (!el) return null;
+    const j = Number(el.value);
+    const [label, val] = q.opts[j];
+    return { label, val };
+  }
+
+  const pct = (vals) => Math.round((vals.reduce((a, b) => a + b, 0) / (vals.length * 4)) * 100);
+
+  function analyse(a) {
+    const s = id => a[id] ? a[id].val : 0;
+    const categories = [
+      { name: 'Connection (talking, phone-free time)', score: pct([s('phones')]), key: 'connection' },
+      { name: 'Support when upset', score: pct([s('upset'), s('myReply')]), key: 'support' },
+      { name: 'Appreciation (both ways)', score: pct([s('myThanks'), s('herThanks')]), key: 'appreciation' },
+      { name: 'Time together', score: pct([s('plans')]), key: 'time' },
+      { name: 'Her energy and closeness', score: pct([s('energy')]), key: 'closeness' },
+      { name: 'Feeling heard', score: pct([s('heard')]), key: 'heard' },
+      { name: 'Reconnecting after conflict', score: pct([s('repair')]), key: 'repair' },
+    ];
+    const overall = Math.round(categories.reduce((t, c) => t + c.score, 0) / categories.length);
+    return { categories, overall };
+  }
+
+  // Suggestions for her, one per weak area
+  const HER = {
+    connection: 'Try a 10-minute check-in each evening: one good thing and one hard thing from your day, phones face down.',
+    support: 'When you are upset, say early what you need: to vent, to be held, or to solve it together. He will follow your lead.',
+    appreciation: 'Name one specific thing he did that helped you this week, out loud. Small thanks go a long way.',
+    time: 'Pick one small shared ritual (a walk, a coffee, an episode) and protect it, even when it feels busy.',
+    closeness: 'If you are running low, say so plainly and ask for one specific thing that would recharge you.',
+    heard: 'When you need to be heard, say "I need you to listen, not fix" so he knows what kind of support helps.',
+    repair: 'After a disagreement, come back within a day with one line: "I want to understand what you felt."',
+  };
+  const HER_TENSION = {
+    work: 'Agree on a set time to switch off from work together, and keep it.',
+    money: 'Pick a calm monthly money talk, away from arguments, to share what matters to you both.',
+    family: 'Agree on a united front before family visits, so you are not caught in the middle.',
+    daily: 'Mention small annoyances lightly as they happen, rather than letting them build up.',
+    communication: 'Raise hard topics at calm moments, not in the middle of a disagreement.',
+  };
+
+  // Suggestions for him: for her, and for himself
+  const YOU_FOR_HER = {
+    connection: 'Put your phone away during meals and conversations for one week, and notice the difference.',
+    support: 'When she is upset, ask "Do you want me to listen, or help you solve it?" before offering solutions.',
+    appreciation: 'Say one specific thing you appreciate about her every day, not only on special days.',
+    time: 'Plan one date or outing each week, even a short walk, and let her choose sometimes.',
+    closeness: 'If she seems tired, take on a chore or plan something low-effort, and do not ask her to plan it.',
+    heard: 'Reflect back what she said before you respond: "So you felt…, is that right?"',
+    repair: 'After a tense moment, go back within a day and say what you would do differently next time.',
+  };
+  const YOU_FOR_YOU = {
+    support: 'Notice your first urge to fix things. Pause, take one breath, and listen for a full minute first.',
+    appreciation: 'Keep a short note of three things she does that you value, and read it when you feel stuck.',
+    time: 'Keep one thing just for yourself each week so you are not running on empty.',
+    heard: 'Before you explain yourself, say "Let me make sure I understand" and repeat her point back.',
+    repair: 'Own your part in one sentence without a "but" after it.',
+    closeness: 'Check in with yourself about what is draining you, so you are not carrying it into the relationship.',
+  };
+  const TENSION_YOU = {
+    work: 'Protect a little time at the end of each workday to switch over before you see her.',
+    money: 'Agree on your own spending limits before the money talk, so you enter it calmly.',
+    family: 'Talk with her beforehand about what you will say to family, so you do not feel pulled apart.',
+    daily: 'Tidy the small things as you go; little habits add up.',
+    communication: 'Practise saying "I feel… when…" so your point lands without blame.',
+  };
+
+  function build(result, a) {
+    const weakest = [...result.categories].sort((x, y) => x.score - y.score);
+    const weakKeys = weakest.filter(c => c.score < 70).map(c => c.key);
+    const focus = weakKeys.length ? weakKeys : [weakest[0].key];
+
+    const herTips = focus.map(k => HER[k]).filter(Boolean);
+    const tension = a.tension ? a.tension.val : 'none';
+    if (HER_TENSION[tension]) herTips.push(HER_TENSION[tension]);
+
+    const youTips = [];
+    focus.forEach(k => { if (YOU_FOR_HER[k]) youTips.push(YOU_FOR_HER[k]); });
+    focus.forEach(k => { if (YOU_FOR_YOU[k]) youTips.push(YOU_FOR_YOU[k]); });
+    if (TENSION_YOU[tension]) youTips.push(TENSION_YOU[tension]);
+    if (!youTips.length) youTips.push('Keep doing what you are doing, and check in once a month on how you both feel.');
+
+    return { herTips: [...new Set(herTips)].slice(0, 5), youTips: [...new Set(youTips)].slice(0, 6) };
+  }
+
+  function describe(overall) {
+    if (overall >= 80) return 'Things look strong. The suggestions below are about keeping that going.';
+    if (overall >= 60) return 'The basics are there, with a few areas that could be stronger.';
+    if (overall >= 40) return 'There are some clear areas to work on. Small, consistent changes will help.';
+    return 'Several areas need attention. Start with one or two small changes, and consider talking it through together.';
+  }
+
+  $('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const answers = {};
+    const missing = [];
+    QUESTIONS.forEach((q, i) => {
+      if (q.text_area) { const v = $(q.id).value.trim(); if (v) answers[q.id] = { label: v, val: 0 }; return; }
+      const a = answerOf(q);
+      if (a) answers[q.id] = a; else missing.push(i + 1);
+    });
+    if (missing.length) {
+      $('error').textContent = 'Please answer question' + (missing.length > 1 ? 's ' : ' ') + missing.join(', ') + '.';
+      document.querySelectorAll('.q')[missing[0] - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    $('error').textContent = '';
+
+    const result = analyse(answers);
+    const { herTips, youTips } = build(result, answers);
+
+    $('headline').textContent = `Overall: ${result.overall}% · what to focus on`;
+    $('summary').textContent = describe(result.overall);
+    $('bars').innerHTML = result.categories.map(c => `
+      <div class="bar-row"><div class="bar-head"><span>${c.name}</span><span>${c.score}%</span></div>
+      <div class="bar"><i data-w="${c.score}"></i></div></div>`).join('');
+    $('tipsHer').innerHTML = herTips.map(t => `<li>${t}</li>`).join('');
+    $('tipsYou').innerHTML = youTips.map(t => `<li>${t}</li>`).join('');
+    $('careNote').textContent = 'If she often seems afraid of you, or the conversation feels unsafe or controlling in any way, please reach out to someone you trust or a counsellor. This tool cannot judge that.';
+
+    $('results').classList.add('show');
+    requestAnimationFrame(() => document.querySelectorAll('.bar i').forEach(i => i.style.width = i.dataset.w + '%'));
+    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  $('again').addEventListener('click', () => {
+    $('results').classList.remove('show');
+    $('form').reset();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+})();
+</script>
+</body>
+</html>
