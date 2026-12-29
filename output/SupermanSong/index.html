@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Song film</title>
+<style>html,body{margin:0;background:#000;height:100%;display:grid;place-items:center}canvas{max-height:100vh;max-width:100vw}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<canvas id="c"></canvas>
+<script type="module">
+import { Engine } from './src/engine.js'; import { makeFilm } from './src/film.js';
+const Q = new URLSearchParams(location.search), E = new Engine(document.getElementById('c'), +(Q.get('scale') || 1));
+const gl = E.r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); window.gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown';
+const film = window.film = await makeFilm(E, Q);
+window.shot = async (t, N, name) => { E.frame(film, t, Math.round(N * (N > 4 ? film.boost(t) : 1)), film.shutter); const b = await new Promise(r => E.r.domElement.toBlob(r, 'image/jpeg', .97)); const q = await fetch('/save?name=' + name, { method: 'POST', body: b }); if (!q.ok) throw new Error('could not save ' + name); };
+window.ready = true;
+</script>
